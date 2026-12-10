@@ -1,8 +1,5 @@
-using HomeDevice.Core.Dtos;
-using HomeDevice.Core.Entities;
 using HomeDevice.Core.Enums;
 using HomeDevice.Core.HomeAssistant;
-using HomeDevice.Core.Interfaces;
 using HomeDevice.Core.Services;
 
 namespace HomeDeviceManage.UnitTests.Services.Devices;
@@ -10,14 +7,14 @@ namespace HomeDeviceManage.UnitTests.Services.Devices;
 public class DeviceStatusResolverTests
 {
     [Theory]
-    [InlineData("on", DeviceStatus.Online)]
-    [InlineData("off", DeviceStatus.Online)] // 開關關閉仍代表設備在線
-    [InlineData("23.5", DeviceStatus.Online)]
-    [InlineData("unavailable", DeviceStatus.Offline)]
-    [InlineData("UNAVAILABLE", DeviceStatus.Offline)]
-    [InlineData("unknown", DeviceStatus.Unknown)]
-    [InlineData("", DeviceStatus.Unknown)]
-    public void FromEntity_HaState_MapsToDeviceStatus(string haState, DeviceStatus expected)
+    [InlineData("on", ConnectionStatus.Online)]
+    [InlineData("off", ConnectionStatus.Online)] // 開關關閉仍代表設備在線
+    [InlineData("23.5", ConnectionStatus.Online)]
+    [InlineData("unavailable", ConnectionStatus.Offline)]
+    [InlineData("UNAVAILABLE", ConnectionStatus.Offline)]
+    [InlineData("unknown", ConnectionStatus.Unknown)]
+    [InlineData("", ConnectionStatus.Unknown)]
+    public void FromEntity_HaState_MapsToDeviceStatus(string haState, ConnectionStatus expected)
     {
         var entity = new HaEntityState { EntityId = "sensor.test", State = haState };
 
@@ -29,7 +26,7 @@ public class DeviceStatusResolverTests
     [Fact]
     public void FromEntity_EntityMissing_ReturnsUnknown()
     {
-        DeviceStatusResolver.FromEntity(null).ShouldBe(DeviceStatus.Unknown);
+        DeviceStatusResolver.FromEntity(null).ShouldBe(ConnectionStatus.Unknown);
     }
 
     [Fact]
@@ -37,7 +34,7 @@ public class DeviceStatusResolverTests
     {
         var status = DeviceStatusResolver.Resolve([], new Dictionary<string, HaEntityState>());
 
-        status.ShouldBe(DeviceStatus.Unknown);
+        status.ShouldBe(ConnectionStatus.Unknown);
     }
 
     [Fact]
@@ -48,7 +45,7 @@ public class DeviceStatusResolverTests
 
         var status = DeviceStatusResolver.Resolve(["sensor.temp", "sensor.humidity"], states);
 
-        status.ShouldBe(DeviceStatus.Online);
+        status.ShouldBe(ConnectionStatus.Online);
     }
 
     [Fact]
@@ -58,7 +55,7 @@ public class DeviceStatusResolverTests
 
         var status = DeviceStatusResolver.Resolve(["sensor.temp", "sensor.humidity"], states);
 
-        status.ShouldBe(DeviceStatus.Offline);
+        status.ShouldBe(ConnectionStatus.Offline);
     }
 
     [Fact]
@@ -68,7 +65,7 @@ public class DeviceStatusResolverTests
 
         var status = DeviceStatusResolver.Resolve(["sensor.temp", "sensor.not_exist"], states);
 
-        status.ShouldBe(DeviceStatus.Offline);
+        status.ShouldBe(ConnectionStatus.Offline);
     }
 
     [Fact]
@@ -76,7 +73,7 @@ public class DeviceStatusResolverTests
     {
         var status = DeviceStatusResolver.Resolve(["sensor.not_exist"], States());
 
-        status.ShouldBe(DeviceStatus.Unknown);
+        status.ShouldBe(ConnectionStatus.Unknown);
     }
 
     private static Dictionary<string, HaEntityState> States(params (string EntityId, string State)[] items) =>

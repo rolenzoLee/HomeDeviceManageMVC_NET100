@@ -13,6 +13,7 @@
     <PackageReference Include="xunit.v3" Version="4.0.4" />
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
     <PackageReference Include="Shouldly" Version="4.3.0" />
+    <PackageReference Include="Testcontainers.PostgreSql" Version="4.17.0" />
     <PackageReference Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
   </ItemGroup>
 
@@ -23,6 +24,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\HomeDeviceManageMVC_NET100\HomeDeviceManageMVC_NET100.csproj" />
+    <ProjectReference Include="..\..\src\HomeDevice.Infrastructure\HomeDevice.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

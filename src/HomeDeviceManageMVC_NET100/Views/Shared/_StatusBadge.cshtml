@@ -1,0 +1,10 @@
+@model HomeDevice.Core.Enums.ConnectionStatus
+@{
+    var css = Model switch
+    {
+        ConnectionStatus.Online => "bg-success",
+        ConnectionStatus.Offline => "bg-danger",
+        _ => "bg-secondary"
+    };
+}
+<span class="badge @css" data-status="@Model">@Model.GetDisplayName()</span>

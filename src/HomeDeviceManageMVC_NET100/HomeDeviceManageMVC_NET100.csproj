@@ -8,6 +8,11 @@
 
   <ItemGroup>
     <PackageReference Include="bootstrap" Version="5.3.9" />
+    <!-- dotnet ef 需要啟動專案參考 Design 套件（只在開發時使用，不會發佈） -->
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.15">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
   </ItemGroup>
 
   <ItemGroup>

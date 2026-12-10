@@ -1,0 +1,32 @@
+@model DeviceDetailsDto
+
+<dl class="row">
+    <dt class="col-sm-3">名稱</dt>
+    <dd class="col-sm-9" id="device-name">@Model.Name</dd>
+    <dt class="col-sm-3">類型</dt>
+    <dd class="col-sm-9">@Model.Type.GetDisplayName()</dd>
+    <dt class="col-sm-3">位置</dt>
+    <dd class="col-sm-9">@Model.FloorName / @Model.RoomName</dd>
+    <dt class="col-sm-3">資料來源</dt>
+    <dd class="col-sm-9">@Model.Source.GetDisplayName()</dd>
+    <dt class="col-sm-3">狀態</dt>
+    <dd class="col-sm-9"><partial name="_StatusBadge" model="Model.Status" /></dd>
+    <dt class="col-sm-3">IP 位址</dt>
+    <dd class="col-sm-9">@(Model.IpAddress ?? "—")</dd>
+    <dt class="col-sm-3">MAC 位址</dt>
+    <dd class="col-sm-9">@(Model.MacAddress ?? "—")</dd>
+    <dt class="col-sm-3">最後上線</dt>
+    <dd class="col-sm-9">@(Model.LastSeenAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "—")</dd>
+    @if (Model.HaEntities.Count > 0)
+    {
+        <dt class="col-sm-3">HA 實體</dt>
+        <dd class="col-sm-9">
+            <ul class="list-unstyled mb-0">
+                @foreach (var entity in Model.HaEntities)
+                {
+                    <li><code>@entity.EntityId</code>（@entity.Role.GetDisplayName()）</li>
+                }
+            </ul>
+        </dd>
+    }
+</dl>

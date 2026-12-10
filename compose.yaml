@@ -1,0 +1,23 @@
+# 本機開發用的 PostgreSQL。啟動：docker compose up -d
+# 帳密只供本機開發使用；雲端環境的連線字串用環境變數 ConnectionStrings__Default 提供。
+services:
+  postgres:
+    image: postgres:17
+    container_name: homedevice-postgres
+    environment:
+      POSTGRES_DB: homedevice
+      POSTGRES_USER: homedevice
+      POSTGRES_PASSWORD: homedevice_dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - homedevice-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U homedevice -d homedevice"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+volumes:
+  homedevice-pgdata:

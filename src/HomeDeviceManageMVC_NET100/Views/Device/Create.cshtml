@@ -1,0 +1,18 @@
+@model DeviceFormViewModel
+@{
+    ViewData["Title"] = "新增設備";
+}
+
+<h1 class="h3 mb-3">新增設備</h1>
+
+<form asp-action="Create" method="post">
+    <partial name="_DeviceForm" model="Model" />
+    <div class="mt-4">
+        <button type="submit" class="btn btn-primary">儲存</button>
+        <a asp-action="Index" class="btn btn-link">取消</a>
+    </div>
+</form>
+
+@section Scripts {
+    <partial name="_ValidationScriptsPartial" />
+}

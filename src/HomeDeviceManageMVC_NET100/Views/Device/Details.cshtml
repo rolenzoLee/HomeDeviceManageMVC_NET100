@@ -1,0 +1,18 @@
+@model DeviceDetailsDto
+@{
+    ViewData["Title"] = Model.Name;
+}
+
+<h1 class="h3 mb-3">@Model.Name</h1>
+
+<partial name="_DeviceSummary" model="Model" />
+
+<p class="text-muted small">
+    建立於 @Model.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")，最後更新 @Model.UpdatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
+</p>
+
+<div>
+    <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-primary">編輯</a>
+    <a asp-action="Delete" asp-route-id="@Model.Id" class="btn btn-outline-danger">刪除</a>
+    <a asp-action="Index" class="btn btn-link">回清單</a>
+</div>

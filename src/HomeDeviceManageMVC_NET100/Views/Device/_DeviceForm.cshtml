@@ -1,0 +1,56 @@
+@model DeviceFormViewModel
+
+<div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert"></div>
+
+<div class="row g-3">
+    <div class="col-md-6">
+        <label asp-for="Name" class="form-label"></label>
+        <input asp-for="Name" class="form-control" />
+        <span asp-validation-for="Name" class="text-danger"></span>
+    </div>
+    <div class="col-md-3">
+        <label asp-for="Type" class="form-label"></label>
+        <select asp-for="Type" asp-items="Html.GetEnumSelectList<DeviceType>()" class="form-select">
+            <option value="">請選擇</option>
+        </select>
+        <span asp-validation-for="Type" class="text-danger"></span>
+    </div>
+    <div class="col-md-3">
+        <label asp-for="RoomId" class="form-label"></label>
+        <select asp-for="RoomId" asp-items="Model.RoomOptions" class="form-select">
+            <option value="">請選擇</option>
+        </select>
+        <span asp-validation-for="RoomId" class="text-danger"></span>
+    </div>
+    <div class="col-md-4">
+        <label asp-for="IpAddress" class="form-label"></label>
+        <input asp-for="IpAddress" class="form-control" placeholder="192.168.1.10" />
+        <span asp-validation-for="IpAddress" class="text-danger"></span>
+    </div>
+    <div class="col-md-4">
+        <label asp-for="MacAddress" class="form-label"></label>
+        <input asp-for="MacAddress" class="form-control" placeholder="AA:BB:CC:DD:EE:FF" />
+        <span asp-validation-for="MacAddress" class="text-danger"></span>
+    </div>
+    <div class="col-md-4">
+        <label asp-for="Source" class="form-label"></label>
+        <select asp-for="Source" asp-items="Html.GetEnumSelectList<DeviceSource>()" class="form-select"></select>
+        <span asp-validation-for="Source" class="text-danger"></span>
+    </div>
+</div>
+
+<fieldset class="mt-4" id="ha-entities">
+    <legend class="h6">Home Assistant 實體 <small class="text-muted">（資料來源為 Home Assistant 時至少填一個）</small></legend>
+    <span asp-validation-for="HaEntities" class="text-danger d-block mb-2"></span>
+    @for (var i = 0; i < Model.HaEntities.Count; i++)
+    {
+        <div class="row g-2 mb-2">
+            <div class="col-md-8">
+                <input asp-for="HaEntities[i].EntityId" class="form-control" placeholder="sensor.living_room_temperature" aria-label="實體 ID" />
+            </div>
+            <div class="col-md-4">
+                <select asp-for="HaEntities[i].Role" asp-items="Html.GetEnumSelectList<HaEntityRole>()" class="form-select" aria-label="角色"></select>
+            </div>
+        </div>
+    }
+</fieldset>

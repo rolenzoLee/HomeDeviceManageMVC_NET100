@@ -1,24 +1,27 @@
 using HomeDevice.Core.Dtos;
 using HomeDevice.Core.Entities;
-using HomeDevice.Core.Enums;
-using HomeDevice.Core.HomeAssistant;
-using HomeDevice.Core.Interfaces;
-using HomeDevice.Core.Services;
 
-namespace HomeDevice.Core.Interfaces
+namespace HomeDevice.Core.Interfaces;
+
+/// <summary>設備資料存取。已軟刪除的設備一律查不到。</summary>
+public interface IDeviceRepository
 {
-    /// <summary>
-    /// 設備資料存取。目前是記憶體實作，導入 EF Core 後換成資料庫實作即可，Service 與測試不用改。
-    /// </summary>
-    public interface IDeviceRepository
-    {
-        /// <summary>取得未刪除的設備</summary>
-        Task<IReadOnlyList<Device>> GetActiveAsync(CancellationToken cancellationToken = default);
+    /// <summary>依條件查詢（唯讀、不追蹤），含 Room.Floor 與 HaEntities，依樓層排序、房間名稱、設備名稱排序</summary>
+    Task<IReadOnlyList<Device>> SearchAsync(DeviceQuery query, CancellationToken cancellationToken = default);
 
-        Task<Device?> GetByIdAsync(int id, CancellationToken cancellationToken = default);
+    /// <summary>取得單一設備（會追蹤變更），含 Room.Floor 與 HaEntities</summary>
+    Task<Device?> GetByIdAsync(int id, CancellationToken cancellationToken = default);
 
-        Task<Device> AddAsync(Device device, CancellationToken cancellationToken = default);
+    /// <summary>同房間是否已有同名設備（不分大小寫），excludeId 用於編輯時排除自己</summary>
+    Task<bool> NameExistsInRoomAsync(int roomId, string name, int? excludeId = null, CancellationToken cancellationToken = default);
 
-        Task UpdateAsync(Device device, CancellationToken cancellationToken = default);
-    }
+    /// <summary>回傳 entityIds 中已被其他設備使用的 entity_id</summary>
+    Task<IReadOnlyList<string>> GetEntityIdsInUseAsync(IReadOnlyCollection<string> entityIds, int? excludeDeviceId = null, CancellationToken cancellationToken = default);
+
+    void Add(Device device);
+
+    void AddLog(DeviceLog log);
+
+    /// <exception cref="Common.UniqueConstraintException">違反唯一索引</exception>
+    Task SaveChangesAsync(CancellationToken cancellationToken = default);
 }

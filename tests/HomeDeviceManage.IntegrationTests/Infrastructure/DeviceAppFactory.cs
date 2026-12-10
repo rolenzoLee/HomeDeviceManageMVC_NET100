@@ -1,38 +1,34 @@
-using HomeDevice.Infrastructure.HomeAssistant;
-using HomeDevice.Infrastructure.Repositories;
-using HomeDevice.Core.Dtos;
-using HomeDevice.Core.Entities;
-using HomeDevice.Core.Enums;
-using HomeDevice.Core.HomeAssistant;
 using HomeDevice.Core.Interfaces;
-using HomeDevice.Core.Services;
+using HomeDevice.Infrastructure.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace HomeDeviceManage.IntegrationTests.Infrastructure;
 
 /// <summary>
-/// 在記憶體中啟動整個 MVC 應用程式，並把外部相依（HA、資料儲存）換成測試用實作
+/// 在記憶體中啟動整個 MVC 應用程式：資料庫換成測試容器裡的獨立資料庫，HA 換成假實作。
+/// 維持 Development 環境，啟動時會自動套用 Migration（與本機開發相同的路徑）。
 /// </summary>
-public sealed class DeviceAppFactory : WebApplicationFactory<Program>
+public sealed class DeviceAppFactory(string connectionString) : WebApplicationFactory<Program>
 {
     public FakeHomeAssistantClient HomeAssistant { get; } = new();
 
-    public InMemoryDeviceRepository Repository { get; } = new();
-
     protected override void ConfigureWebHost(IWebHostBuilder builder)
     {
-        // 維持預設的 Development 環境，靜態資源（MapStaticAssets）才能正確載入
         builder.ConfigureTestServices(services =>
         {
             services.RemoveAll<IHomeAssistantClient>();
             services.AddSingleton<IHomeAssistantClient>(HomeAssistant);
 
-            services.RemoveAll<IDeviceRepository>();
-            services.AddSingleton<IDeviceRepository>(Repository);
+            // 移除原本的 DbContext 設定（含 EF 的設定委派），改連測試資料庫
+            services.RemoveAll<DbContextOptions<AppDbContext>>();
+            services.RemoveAll<IDbContextOptionsConfiguration<AppDbContext>>();
+            services.AddDbContext<AppDbContext>(options => options.UseNpgsql(connectionString));
         });
     }
 }

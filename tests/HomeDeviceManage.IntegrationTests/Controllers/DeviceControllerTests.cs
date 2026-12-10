@@ -1,28 +1,37 @@
-using HomeDevice.Core.Dtos;
-using HomeDevice.Core.Entities;
-using HomeDevice.Core.Enums;
-using HomeDevice.Core.HomeAssistant;
-using HomeDevice.Core.Interfaces;
-using HomeDevice.Core.Services;
 using System.Net;
+using System.Text.RegularExpressions;
+using HomeDevice.Core.Dtos;
+using HomeDevice.Core.Enums;
+using HomeDevice.Core.Interfaces;
+using HomeDevice.Infrastructure.Data;
 using HomeDeviceManage.IntegrationTests.Infrastructure;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace HomeDeviceManage.IntegrationTests.Controllers;
 
 /// <summary>
-/// 每個測試都建立新的 Factory，確保資料彼此隔離
+/// 透過 HTTP 測試完整流程（Controller → Service → Repository → PostgreSQL）。
+/// 每個測試都有自己的資料庫與 Factory，資料彼此隔離。
 /// </summary>
-public sealed class DeviceControllerTests : IAsyncLifetime
+[Collection(PostgresCollection.Name)]
+public sealed partial class DeviceControllerTests(PostgresFixture postgres) : IAsyncLifetime
 {
-    private readonly DeviceAppFactory _factory = new();
+    private const int LivingRoom = 1; // Seed：1F 客廳
+    private const int Bedroom = 3; // Seed：2F 房間A
+
+    private DeviceAppFactory _factory = null!;
     private HttpClient _client = null!;
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    public ValueTask InitializeAsync()
+    public async ValueTask InitializeAsync()
     {
-        _client = _factory.CreateClient();
-        return ValueTask.CompletedTask;
+        // 用空資料庫：由應用程式啟動時（Development）自己套用 Migration
+        var connectionString = await postgres.CreateEmptyDatabaseAsync(Ct);
+        _factory = new DeviceAppFactory(connectionString);
+        _client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
     }
 
     public async ValueTask DisposeAsync()
@@ -31,6 +40,8 @@ public sealed class DeviceControllerTests : IAsyncLifetime
         await _factory.DisposeAsync();
     }
 
+    // ---------- Index ----------
+
     [Fact]
     public async Task Index_NoDevices_ReturnsOkWithEmptyMessage()
     {
@@ -38,15 +49,16 @@ public sealed class DeviceControllerTests : IAsyncLifetime
 
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
         response.Content.Headers.ContentType?.MediaType.ShouldBe("text/html");
-        var html = await response.Content.ReadAsStringAsync(Ct);
+        var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(Ct));
         html.ShouldContain("id=\"no-devices\"");
+        html.ShouldContain("尚無設備");
     }
 
     [Fact]
     public async Task Index_WithDevices_RendersDeviceTableWithHaStatus()
     {
-        await SeedAsync("客廳溫濕度", "Sensor", "客廳", "sensor.living_temp");
-        await SeedAsync("主臥開關", "Switch", "主臥", "switch.bedroom");
+        await SeedAsync("客廳溫濕度", DeviceType.TempHumiditySensor, LivingRoom, "sensor.living_temp");
+        await SeedAsync("主臥開關", DeviceType.SmartSwitch, Bedroom, "switch.bedroom");
         _factory.HomeAssistant.SetState("sensor.living_temp", "24.5");
         _factory.HomeAssistant.SetState("switch.bedroom", "unavailable");
 
@@ -55,17 +67,17 @@ public sealed class DeviceControllerTests : IAsyncLifetime
         html.ShouldContain("id=\"device-table\"");
         html.ShouldContain("客廳溫濕度");
         html.ShouldContain("主臥開關");
-        html.ShouldContain("<td>Online</td>");
-        html.ShouldContain("<td>Offline</td>");
+        html.ShouldContain("data-status=\"Online\"");
+        html.ShouldContain("data-status=\"Offline\"");
     }
 
     [Fact]
     public async Task Index_FilterByType_RendersOnlyMatchingDevices()
     {
-        await SeedAsync("客廳溫濕度", "Sensor", "客廳");
-        await SeedAsync("主臥開關", "Switch", "主臥");
+        await SeedAsync("客廳溫濕度", DeviceType.TempHumiditySensor, LivingRoom);
+        await SeedAsync("主臥開關", DeviceType.SmartSwitch, Bedroom);
 
-        var html = await GetHtmlAsync("/Device?Type=Switch");
+        var html = await GetHtmlAsync("/Device?Type=SmartSwitch");
 
         html.ShouldContain("主臥開關");
         html.ShouldNotContain("客廳溫濕度");
@@ -74,8 +86,8 @@ public sealed class DeviceControllerTests : IAsyncLifetime
     [Fact]
     public async Task Index_FilterByStatus_RendersOnlyMatchingDevices()
     {
-        await SeedAsync("客廳溫濕度", "Sensor", "客廳", "sensor.living_temp");
-        await SeedAsync("主臥開關", "Switch", "主臥", "switch.bedroom");
+        await SeedAsync("客廳溫濕度", DeviceType.TempHumiditySensor, LivingRoom, "sensor.living_temp");
+        await SeedAsync("主臥開關", DeviceType.SmartSwitch, Bedroom, "switch.bedroom");
         _factory.HomeAssistant.SetState("sensor.living_temp", "24.5");
         _factory.HomeAssistant.SetState("switch.bedroom", "unavailable");
 
@@ -86,23 +98,46 @@ public sealed class DeviceControllerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Index_FilterByFloor_RendersOnlyThatFloor()
+    {
+        await SeedAsync("客廳溫濕度", DeviceType.TempHumiditySensor, LivingRoom);
+        await SeedAsync("主臥開關", DeviceType.SmartSwitch, Bedroom);
+
+        var html = await GetHtmlAsync("/Device?FloorId=2");
+
+        html.ShouldContain("主臥開關");
+        html.ShouldNotContain("客廳溫濕度");
+    }
+
+    [Fact]
+    public async Task Index_FilterWithNoMatch_ShowsNoMatchMessageAndKeepsFilter()
+    {
+        await SeedAsync("客廳溫濕度", DeviceType.TempHumiditySensor, LivingRoom);
+
+        var html = await GetHtmlAsync("/Device?Name=不存在的設備");
+
+        html.ShouldContain("查無符合條件的設備");
+        html.ShouldNotContain("id=\"no-devices\"");
+        html.ShouldContain("value=\"不存在的設備\"");
+    }
+
+    [Fact]
     public async Task Index_HomeAssistantDown_StillReturnsOkWithUnknownStatus()
     {
-        await SeedAsync("客廳溫濕度", "Sensor", "客廳", "sensor.living_temp");
+        await SeedAsync("客廳溫濕度", DeviceType.TempHumiditySensor, LivingRoom, "sensor.living_temp");
         _factory.HomeAssistant.IsAvailable = false;
 
         var html = await GetHtmlAsync("/Device");
 
         html.ShouldContain("客廳溫濕度");
-        html.ShouldContain("<td>Unknown</td>");
+        html.ShouldContain("data-status=\"Unknown\"");
     }
 
     [Fact]
     public async Task Index_SoftDeletedDevice_IsNotRendered()
     {
-        var device = await SeedAsync("舊感測器", "Sensor", "客廳");
-        device.IsDeleted = true;
-        await _factory.Repository.UpdateAsync(device, Ct);
+        var id = await SeedAsync("舊感測器", DeviceType.TempHumiditySensor, LivingRoom);
+        await WithServiceAsync(s => s.DeleteAsync(id, Ct));
 
         var html = await GetHtmlAsync("/Device");
 
@@ -117,6 +152,176 @@ public sealed class DeviceControllerTests : IAsyncLifetime
         response.StatusCode.ShouldBe(HttpStatusCode.OK);
     }
 
+    // ---------- Details ----------
+
+    [Fact]
+    public async Task Details_Existing_ShowsDevice()
+    {
+        var id = await SeedAsync("客廳溫濕度", DeviceType.TempHumiditySensor, LivingRoom, "sensor.living_temp");
+
+        var html = await GetHtmlAsync($"/Device/Details/{id}");
+
+        html.ShouldContain("客廳溫濕度");
+        html.ShouldContain("1F / 客廳");
+        html.ShouldContain("sensor.living_temp");
+    }
+
+    [Fact]
+    public async Task Details_NotFound_Returns404()
+    {
+        var response = await _client.GetAsync("/Device/Details/9999", Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    // ---------- Create ----------
+
+    [Fact]
+    public async Task CreateGet_RendersFormWithSeededRoomsAndAntiforgeryToken()
+    {
+        var html = await GetHtmlAsync("/Device/Create");
+
+        html.ShouldContain("__RequestVerificationToken");
+        html.ShouldContain("<optgroup label=\"3F\">");
+        html.ShouldContain("小客廳");
+    }
+
+    [Fact]
+    public async Task CreatePost_Valid_RedirectsToDetailsAndPersistsWithLog()
+    {
+        var response = await PostFormAsync("/Device/Create", "/Device/Create", new()
+        {
+            ["Name"] = "主路由器",
+            ["Type"] = nameof(DeviceType.Router),
+            ["RoomId"] = LivingRoom.ToString(),
+            ["Source"] = nameof(DeviceSource.Manual),
+            ["IpAddress"] = "192.168.1.1"
+        });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        response.Headers.Location!.OriginalString.ShouldStartWith("/Device/Details/");
+
+        var detailsHtml = await GetHtmlAsync(response.Headers.Location.OriginalString);
+        detailsHtml.ShouldContain("已新增設備「主路由器」"); // PRG：TempData 訊息
+        detailsHtml.ShouldContain("192.168.1.1");
+
+        await WithDbAsync(async db =>
+        {
+            var device = await db.Devices.SingleAsync(Ct);
+            device.ConnectionStatus.ShouldBe(ConnectionStatus.Unknown);
+            (await db.DeviceLogs.SingleAsync(Ct)).Action.ShouldBe(LogAction.Create);
+        });
+    }
+
+    [Fact]
+    public async Task CreatePost_DuplicateNameInRoom_RerendersFormWithError()
+    {
+        await SeedAsync("主路由器", DeviceType.Router, LivingRoom);
+
+        var response = await PostFormAsync("/Device/Create", "/Device/Create", new()
+        {
+            ["Name"] = "主路由器",
+            ["Type"] = nameof(DeviceType.Router),
+            ["RoomId"] = LivingRoom.ToString(),
+            ["Source"] = nameof(DeviceSource.Manual)
+        });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(Ct));
+        html.ShouldContain("此房間已有同名的設備");
+    }
+
+    [Fact]
+    public async Task CreatePost_MissingName_RerendersFormWithValidationError()
+    {
+        var response = await PostFormAsync("/Device/Create", "/Device/Create", new()
+        {
+            ["Name"] = "",
+            ["Type"] = nameof(DeviceType.Router),
+            ["RoomId"] = LivingRoom.ToString()
+        });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(Ct)).ShouldContain("請輸入設備名稱");
+        await WithDbAsync(async db => (await db.Devices.CountAsync(Ct)).ShouldBe(0));
+    }
+
+    [Fact]
+    public async Task CreatePost_WithoutAntiforgeryToken_Returns400()
+    {
+        var response = await _client.PostAsync("/Device/Create", new FormUrlEncodedContent(new Dictionary<string, string>
+        {
+            ["Name"] = "主路由器",
+            ["Type"] = nameof(DeviceType.Router),
+            ["RoomId"] = LivingRoom.ToString()
+        }), Ct);
+
+        response.StatusCode.ShouldBe(HttpStatusCode.BadRequest);
+    }
+
+    // ---------- Edit ----------
+
+    [Fact]
+    public async Task EditPost_Valid_UpdatesDeviceAndRedirects()
+    {
+        var id = await SeedAsync("路由器", DeviceType.Router, LivingRoom);
+
+        var response = await PostFormAsync($"/Device/Edit/{id}", $"/Device/Edit/{id}", new()
+        {
+            ["Name"] = "主路由器",
+            ["Type"] = nameof(DeviceType.Router),
+            ["RoomId"] = Bedroom.ToString(),
+            ["Source"] = nameof(DeviceSource.Manual)
+        });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        await WithDbAsync(async db =>
+        {
+            var device = await db.Devices.SingleAsync(Ct);
+            device.Name.ShouldBe("主路由器");
+            device.RoomId.ShouldBe(Bedroom);
+            var log = await db.DeviceLogs.SingleAsync(l => l.Action == LogAction.Update, Ct);
+            log.OldValue.ShouldNotBeNull().ShouldContain("路由器");
+        });
+    }
+
+    [Fact]
+    public async Task EditGet_NotFound_Returns404()
+    {
+        (await _client.GetAsync("/Device/Edit/9999", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
+    }
+
+    // ---------- Delete ----------
+
+    [Fact]
+    public async Task DeleteGet_ShowsConfirmation()
+    {
+        var id = await SeedAsync("主臥開關", DeviceType.SmartSwitch, Bedroom);
+
+        var html = await GetHtmlAsync($"/Device/Delete/{id}");
+
+        html.ShouldContain("確定要刪除這台設備嗎");
+        html.ShouldContain("主臥開關");
+    }
+
+    [Fact]
+    public async Task DeletePost_SoftDeletesAndRedirectsToIndex()
+    {
+        var id = await SeedAsync("主臥開關", DeviceType.SmartSwitch, Bedroom);
+
+        var response = await PostFormAsync($"/Device/Delete/{id}", $"/Device/Delete/{id}", new());
+
+        response.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        response.Headers.Location!.OriginalString.ShouldBe("/Device");
+        var html = await GetHtmlAsync("/Device");
+        html.ShouldContain("已刪除設備");
+        html.ShouldNotContain("主臥開關");
+        await WithDbAsync(async db =>
+            (await db.Devices.IgnoreQueryFilters().SingleAsync(Ct)).IsDeleted.ShouldBeTrue());
+    }
+
+    // ---------- helpers ----------
+
     private async Task<string> GetHtmlAsync(string url)
     {
         var response = await _client.GetAsync(url, Ct);
@@ -125,12 +330,51 @@ public sealed class DeviceControllerTests : IAsyncLifetime
         return WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(Ct));
     }
 
-    private Task<Device> SeedAsync(string name, string type, string room, params string[] entityIds) =>
-        _factory.Repository.AddAsync(new Device
+    /// <summary>先 GET 表單頁取得 antiforgery token（cookie 由 HttpClient 保存），再送出表單</summary>
+    private async Task<HttpResponseMessage> PostFormAsync(string formUrl, string postUrl, Dictionary<string, string> fields)
+    {
+        var formHtml = await _client.GetStringAsync(formUrl, Ct);
+        var token = AntiforgeryTokenRegex().Match(formHtml);
+        token.Success.ShouldBeTrue("表單頁沒有 antiforgery token");
+        fields["__RequestVerificationToken"] = token.Groups[1].Value;
+
+        return await _client.PostAsync(postUrl, new FormUrlEncodedContent(fields), Ct);
+    }
+
+    [GeneratedRegex("name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"")]
+    private static partial Regex AntiforgeryTokenRegex();
+
+    private async Task<int> SeedAsync(string name, DeviceType type, int roomId, params string[] entityIds)
+    {
+        var input = new DeviceInput
         {
             Name = name,
             Type = type,
-            Room = room,
-            HaEntityIds = entityIds.ToList()
-        }, Ct);
+            RoomId = roomId,
+            Source = entityIds.Length > 0 ? DeviceSource.HomeAssistant : DeviceSource.Manual,
+            HaEntities = entityIds.Select(id => new HaEntityInput { EntityId = id, Role = HaEntityRole.Temperature }).ToList()
+        };
+
+        var id = 0;
+        await WithServiceAsync(async service =>
+        {
+            var result = await service.CreateAsync(input, Ct);
+            result.Succeeded.ShouldBeTrue(string.Join("; ", result.Errors.Values));
+            id = result.Value;
+            return result;
+        });
+        return id;
+    }
+
+    private async Task WithServiceAsync<T>(Func<IDeviceService, Task<T>> action)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        await action(scope.ServiceProvider.GetRequiredService<IDeviceService>());
+    }
+
+    private async Task WithDbAsync(Func<AppDbContext, Task> action)
+    {
+        await using var scope = _factory.Services.CreateAsyncScope();
+        await action(scope.ServiceProvider.GetRequiredService<AppDbContext>());
+    }
 }

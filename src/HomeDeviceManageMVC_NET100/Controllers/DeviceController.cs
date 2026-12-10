@@ -1,28 +1,161 @@
-using HomeDeviceManageMVC_NET100.ViewModels;
+using HomeDevice.Core.Common;
 using HomeDevice.Core.Dtos;
-using HomeDevice.Core.Entities;
-using HomeDevice.Core.Enums;
-using HomeDevice.Core.HomeAssistant;
 using HomeDevice.Core.Interfaces;
-using HomeDevice.Core.Services;
+using HomeDeviceManageMVC_NET100.ViewModels;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
 
-namespace HomeDeviceManageMVC_NET100.Controllers
+namespace HomeDeviceManageMVC_NET100.Controllers;
+
+public class DeviceController : Controller
 {
-    public class DeviceController : Controller
+    internal const string MessageKey = "Message";
+
+    private readonly IDeviceService _deviceService;
+
+    public DeviceController(IDeviceService deviceService)
     {
-        private readonly IDeviceService _deviceService;
+        _deviceService = deviceService;
+    }
 
-        public DeviceController(IDeviceService deviceService)
+    // GET /Device?Name=&Type=&Status=&FloorId=&RoomId=
+    [HttpGet]
+    public async Task<IActionResult> Index([FromQuery] DeviceQuery query, CancellationToken cancellationToken)
+    {
+        var devices = await _deviceService.SearchAsync(query, cancellationToken);
+        var rooms = await _deviceService.GetRoomOptionsAsync(cancellationToken);
+
+        var model = DeviceSearchViewModel.From(query);
+        model.Devices = devices.Select(DeviceListItemViewModel.From).ToList();
+        model.FloorOptions = rooms
+            .DistinctBy(r => r.FloorId)
+            .Select(r => new SelectListItem(r.FloorName, r.FloorId.ToString()));
+        model.RoomOptions = BuildRoomOptions(rooms);
+        return View(model);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Details(int id, CancellationToken cancellationToken)
+    {
+        var result = await _deviceService.GetByIdAsync(id, cancellationToken);
+        return result.NotFound ? NotFound() : View(result.Value);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Create(CancellationToken cancellationToken)
+    {
+        var model = new DeviceFormViewModel();
+        await PrepareFormAsync(model, cancellationToken);
+        return View(model);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Create(DeviceFormViewModel model, CancellationToken cancellationToken)
+    {
+        if (ModelState.IsValid)
         {
-            _deviceService = deviceService;
+            var result = await _deviceService.CreateAsync(model.ToInput(), cancellationToken);
+            if (result.Succeeded)
+            {
+                TempData[MessageKey] = $"已新增設備「{model.Name?.Trim()}」";
+                return RedirectToAction(nameof(Details), new { id = result.Value });
+            }
+
+            AddErrors(result);
         }
 
-        [HttpGet]
-        public async Task<IActionResult> Index([FromQuery] DeviceSearchRequest search, CancellationToken cancellationToken)
+        await PrepareFormAsync(model, cancellationToken);
+        return View(model);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Edit(int id, CancellationToken cancellationToken)
+    {
+        var result = await _deviceService.GetByIdAsync(id, cancellationToken);
+        if (result.NotFound)
         {
-            var devices = await _deviceService.SearchAsync(search, cancellationToken);
-            return View(new DeviceIndexViewModel { Search = search, Devices = devices });
+            return NotFound();
         }
+
+        var model = DeviceFormViewModel.From(result.Value!);
+        await PrepareFormAsync(model, cancellationToken);
+        return View(model);
+    }
+
+    [HttpPost]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> Edit(int id, DeviceFormViewModel model, CancellationToken cancellationToken)
+    {
+        model.Id = id;
+        if (ModelState.IsValid)
+        {
+            var result = await _deviceService.UpdateAsync(id, model.ToInput(), cancellationToken);
+            if (result.NotFound)
+            {
+                return NotFound();
+            }
+
+            if (result.Succeeded)
+            {
+                TempData[MessageKey] = $"已更新設備「{model.Name?.Trim()}」";
+                return RedirectToAction(nameof(Details), new { id });
+            }
+
+            AddErrors(result);
+        }
+
+        await PrepareFormAsync(model, cancellationToken);
+        return View(model);
+    }
+
+    [HttpGet]
+    public async Task<IActionResult> Delete(int id, CancellationToken cancellationToken)
+    {
+        var result = await _deviceService.GetByIdAsync(id, cancellationToken);
+        return result.NotFound ? NotFound() : View(result.Value);
+    }
+
+    [HttpPost]
+    [ActionName("Delete")]
+    [ValidateAntiForgeryToken]
+    public async Task<IActionResult> DeleteConfirmed(int id, CancellationToken cancellationToken)
+    {
+        var result = await _deviceService.DeleteAsync(id, cancellationToken);
+        if (result.NotFound)
+        {
+            return NotFound();
+        }
+
+        TempData[MessageKey] = "已刪除設備";
+        return RedirectToAction(nameof(Index));
+    }
+
+    private void AddErrors(ServiceResult result)
+    {
+        foreach (var (field, message) in result.Errors)
+        {
+            ModelState.AddModelError(field, message);
+        }
+    }
+
+    private async Task PrepareFormAsync(DeviceFormViewModel model, CancellationToken cancellationToken)
+    {
+        var rooms = await _deviceService.GetRoomOptionsAsync(cancellationToken);
+        model.RoomOptions = BuildRoomOptions(rooms);
+        model.PadHaEntityRows();
+    }
+
+    /// <summary>房間下拉選單，依樓層分組（optgroup）</summary>
+    private static List<SelectListItem> BuildRoomOptions(IReadOnlyList<RoomOptionDto> rooms)
+    {
+        var groups = rooms
+            .Select(r => r.FloorId)
+            .Distinct()
+            .ToDictionary(id => id, id => new SelectListGroup { Name = rooms.First(r => r.FloorId == id).FloorName });
+
+        return rooms
+            .Select(r => new SelectListItem(r.Name, r.Id.ToString()) { Group = groups[r.FloorId] })
+            .ToList();
     }
 }
