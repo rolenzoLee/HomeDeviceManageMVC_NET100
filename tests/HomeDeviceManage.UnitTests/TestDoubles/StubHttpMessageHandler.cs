@@ -1,3 +1,9 @@
+using HomeDevice.Core.Dtos;
+using HomeDevice.Core.Entities;
+using HomeDevice.Core.Enums;
+using HomeDevice.Core.HomeAssistant;
+using HomeDevice.Core.Interfaces;
+using HomeDevice.Core.Services;
 using System.Net;
 
 namespace HomeDeviceManage.UnitTests.TestDoubles;

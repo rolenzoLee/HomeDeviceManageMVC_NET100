@@ -1,5 +1,9 @@
 <Solution>
-  <Project Path="HomeDeviceManageMVC_NET100.csproj" />
+  <Folder Name="/src/">
+    <Project Path="src/HomeDeviceManageMVC_NET100/HomeDeviceManageMVC_NET100.csproj" />
+    <Project Path="src/HomeDevice.Core/HomeDevice.Core.csproj" />
+    <Project Path="src/HomeDevice.Infrastructure/HomeDevice.Infrastructure.csproj" />
+  </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/HomeDeviceManage.UnitTests/HomeDeviceManage.UnitTests.csproj" />
     <Project Path="tests/HomeDeviceManage.IntegrationTests/HomeDeviceManage.IntegrationTests.csproj" />

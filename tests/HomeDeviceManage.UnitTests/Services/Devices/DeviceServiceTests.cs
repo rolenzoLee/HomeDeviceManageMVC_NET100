@@ -1,6 +1,11 @@
-using HomeDeviceManageMVC_NET100.Models.Device;
-using HomeDeviceManageMVC_NET100.Services.Devices;
-using HomeDeviceManageMVC_NET100.Services.HomeAssistant;
+using HomeDevice.Infrastructure.HomeAssistant;
+using HomeDevice.Infrastructure.Repositories;
+using HomeDevice.Core.Dtos;
+using HomeDevice.Core.Entities;
+using HomeDevice.Core.Enums;
+using HomeDevice.Core.HomeAssistant;
+using HomeDevice.Core.Interfaces;
+using HomeDevice.Core.Services;
 using Microsoft.Extensions.Logging.Abstractions;
 using NSubstitute.ExceptionExtensions;
 

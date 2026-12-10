@@ -1,6 +1,13 @@
+using HomeDevice.Infrastructure.HomeAssistant;
+using HomeDevice.Infrastructure.Repositories;
+using HomeDevice.Core.Dtos;
+using HomeDevice.Core.Entities;
+using HomeDevice.Core.Enums;
+using HomeDevice.Core.HomeAssistant;
+using HomeDevice.Core.Interfaces;
+using HomeDevice.Core.Services;
 using System.Net;
 using HomeDeviceManage.UnitTests.TestDoubles;
-using HomeDeviceManageMVC_NET100.Services.HomeAssistant;
 using Microsoft.Extensions.Options;
 
 namespace HomeDeviceManage.UnitTests.Services.HomeAssistant;

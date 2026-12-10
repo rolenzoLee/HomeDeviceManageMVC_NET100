@@ -23,7 +23,8 @@
   </ItemGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\HomeDeviceManageMVC_NET100.csproj" />
+    <ProjectReference Include="..\..\src\HomeDevice.Core\HomeDevice.Core.csproj" />
+    <ProjectReference Include="..\..\src\HomeDevice.Infrastructure\HomeDevice.Infrastructure.csproj" />
   </ItemGroup>
 
 </Project>

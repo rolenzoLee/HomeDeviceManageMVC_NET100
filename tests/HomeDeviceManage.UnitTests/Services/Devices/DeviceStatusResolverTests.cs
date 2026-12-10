@@ -1,6 +1,9 @@
-using HomeDeviceManageMVC_NET100.Models.Device;
-using HomeDeviceManageMVC_NET100.Services.Devices;
-using HomeDeviceManageMVC_NET100.Services.HomeAssistant;
+using HomeDevice.Core.Dtos;
+using HomeDevice.Core.Entities;
+using HomeDevice.Core.Enums;
+using HomeDevice.Core.HomeAssistant;
+using HomeDevice.Core.Interfaces;
+using HomeDevice.Core.Services;
 
 namespace HomeDeviceManage.UnitTests.Services.Devices;
 
