@@ -1,0 +1,52 @@
+# 持續整合：每次 push / PR 到 main 都會還原套件、建置、執行測試
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:        # 允許在 GitHub 網頁手動觸發
+
+permissions:
+  contents: read
+
+concurrency:                # 同一分支有新 push 時，取消舊的執行
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: 取得程式碼
+        uses: actions/checkout@v5
+
+      - name: 安裝 .NET 10 SDK
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: 還原套件
+        run: dotnet restore HomeDeviceManageMVC_NET100.slnx
+
+      - name: 建置
+        run: dotnet build HomeDeviceManageMVC_NET100.slnx --configuration Release --no-restore
+
+      # global.json 指定 Microsoft.Testing.Platform，所以用 --solution 語法，覆蓋率由 CodeCoverage 擴充收集
+      - name: 執行單元與整合測試（含覆蓋率）
+        run: >
+          dotnet test --solution HomeDeviceManageMVC_NET100.slnx
+          --configuration Release --no-build
+          --results-directory ${{ github.workspace }}/TestResults
+          --coverage --coverage-output-format cobertura
+
+      - name: 上傳測試結果與覆蓋率
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-results
+          path: TestResults
+          if-no-files-found: ignore
