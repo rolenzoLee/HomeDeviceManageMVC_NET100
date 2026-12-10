@@ -361,3 +361,12 @@ MigrationBackup/
 
 # Fody - auto-generated XML schema
 FodyWeavers.xsd
+
+# ---- 本專案自訂 ----
+# 本機機密設定（HA Access Token 請用 dotnet user-secrets，或放在下列檔案，切勿提交）
+appsettings.Local.json
+appsettings.*.Local.json
+.env
+# 覆蓋率與測試輸出
+coveragereport/
+TestResults/

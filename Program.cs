@@ -1,7 +1,22 @@
+using HomeDeviceManageMVC_NET100.Services.Devices;
+using HomeDeviceManageMVC_NET100.Services.HomeAssistant;
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
 builder.Services.AddControllersWithViews();
+
+// Home Assistant REST API（設定放在 appsettings 的 HomeAssistant 區段，Token 用 User Secrets）
+builder.Services.Configure<HomeAssistantOptions>(
+    builder.Configuration.GetSection(HomeAssistantOptions.SectionName));
+builder.Services.AddHttpClient<IHomeAssistantClient, HomeAssistantClient>(client =>
+{
+    client.Timeout = TimeSpan.FromSeconds(10);
+});
+
+// 設備服務。Repository 目前為記憶體實作，導入 EF Core 後替換。
+builder.Services.AddSingleton<IDeviceRepository, InMemoryDeviceRepository>();
+builder.Services.AddScoped<IDeviceService, DeviceService>();
 
 var app = builder.Build();
 
@@ -27,3 +42,6 @@ app.MapControllerRoute(
 
 
 app.Run();
+
+// 讓整合測試的 WebApplicationFactory<Program> 能參考到進入點
+public partial class Program { }
