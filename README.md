@@ -1,6 +1,6 @@
 # 家用 IoT 設備管理系統（HomeDeviceManage）
 
-![CI](https://github.com/<你的帳號>/<repo 名稱>/actions/workflows/ci.yml/badge.svg)
+[![CI](https://github.com/rolenzoLee/HomeDeviceManageMVC_NET100/actions/workflows/ci.yml/badge.svg)](https://github.com/rolenzoLee/HomeDeviceManageMVC_NET100/actions/workflows/ci.yml)
 
 以 ASP.NET Core MVC（.NET 10）開發的家用設備管理系統。透過 **Home Assistant REST API** 取得家中感測器（DHT 溫濕度、PM2.5、開關、RTSP 攝影機）與網路設備的即時狀態，並提供設備、樓層、房間的集中管理介面。
 
@@ -65,8 +65,8 @@ tests/HomeDeviceManage.IntegrationTests/   整合測試（Testcontainers Postgre
 需求：[.NET 10 SDK](https://dotnet.microsoft.com/download)、[Docker Desktop](https://www.docker.com/products/docker-desktop/)
 
 ```powershell
-git clone https://github.com/<你的帳號>/<repo 名稱>.git
-cd <repo 名稱>
+git clone https://github.com/rolenzoLee/HomeDeviceManageMVC_NET100.git
+cd HomeDeviceManageMVC_NET100
 docker compose up -d          # 啟動本機 PostgreSQL
 dotnet tool restore           # 安裝 dotnet-ef 等本機工具
 dotnet run --project src/HomeDeviceManageMVC_NET100
