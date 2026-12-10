@@ -9,7 +9,8 @@ services:
       POSTGRES_USER: homedevice
       POSTGRES_PASSWORD: homedevice_dev
     ports:
-      - "5432:5432"
+      # 主機用 5433，避免和本機已安裝的 PostgreSQL（預設 5432）衝突
+      - "5433:5432"
     volumes:
       - homedevice-pgdata:/var/lib/postgresql/data
     healthcheck:
