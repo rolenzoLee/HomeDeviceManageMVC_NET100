@@ -47,6 +47,34 @@ public class DeviceTopologyTests
     }
 
     [Fact]
+    public async Task GetByIdAsync_BehindTwoSwitches_GatewayComesFromNearestRouter()
+    {
+        // 數據機 → switch 1 → switch 2 → 電腦：交換器沒有網段，閘道要往上找到數據機
+        var modemId = await CreateModemAsync();
+        var switch1 = await CreateOkAsync(Input("switch 1", DeviceType.NetworkSwitch) with { ParentDeviceId = modemId });
+        var switch2 = await CreateOkAsync(Input("switch 2", DeviceType.NetworkSwitch) with { ParentDeviceId = switch1 });
+        var pcId = await CreateOkAsync(Input("三樓電腦", DeviceType.PC) with
+        {
+            ParentDeviceId = switch2, IpAddress = "192.168.100.2"
+        });
+
+        var details = (await _sut.GetByIdAsync(pcId, Ct)).Value!;
+
+        details.ParentDeviceName.ShouldBe("switch 2");
+        details.DefaultGateway.ShouldBe("192.168.213.1");
+        details.IpOutsideUplinkSubnet.ShouldBeTrue(); // .100.2 不在 192.168.213.0/24
+    }
+
+    [Fact]
+    public async Task GetByIdAsync_ParentRouterWithoutLan_GatewayUnknown()
+    {
+        var routerId = await CreateOkAsync(Input("1F 路由器", DeviceType.Router));
+        var pcId = await CreateOkAsync(Input("書房電腦", DeviceType.PC) with { ParentDeviceId = routerId });
+
+        (await _sut.GetByIdAsync(pcId, Ct)).Value!.DefaultGateway.ShouldBeNull();
+    }
+
+    [Fact]
     public async Task GetByIdAsync_IpOutsideParentLan_FlagsWarning()
     {
         var modemId = await CreateModemAsync();

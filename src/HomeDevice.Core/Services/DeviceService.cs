@@ -114,7 +114,33 @@ public sealed partial class DeviceService : IDeviceService
         }
 
         var states = await LoadHaStatesIfNeededAsync([device], cancellationToken);
-        return ServiceResult<DeviceDetailsDto>.Success(ToDetails(device, ResolveStatus(device, states)));
+        var gateway = await FindGatewayDeviceAsync(device, cancellationToken);
+        return ServiceResult<DeviceDetailsDto>.Success(ToDetails(device, ResolveStatus(device, states), gateway));
+    }
+
+    /// <summary>
+    /// 找出提供預設閘道的設備：往上游走，穿過交換器（第 2 層設備，沒有自己的網段），
+    /// 停在第一台有 LAN IP 的路由器 / 數據機。
+    /// </summary>
+    private async Task<Device?> FindGatewayDeviceAsync(Device device, CancellationToken cancellationToken)
+    {
+        var current = device.ParentDevice;
+        for (var depth = 0; current is not null && depth < MaxTopologyDepth; depth++)
+        {
+            if (current.LanIpAddress is not null)
+            {
+                return current;
+            }
+
+            if (current.Type != DeviceType.NetworkSwitch || current.ParentDeviceId is not { } nextId)
+            {
+                return null; // 路由器沒填 LAN、或已經到樹根：不知道閘道
+            }
+
+            current = await _devices.GetByIdAsync(nextId, cancellationToken);
+        }
+
+        return null;
     }
 
     public async Task<IReadOnlyList<RoomOptionDto>> GetRoomOptionsAsync(CancellationToken cancellationToken = default)
@@ -696,7 +722,7 @@ public sealed partial class DeviceService : IDeviceService
         LastSeenAt = device.LastSeenAt
     };
 
-    private static DeviceDetailsDto ToDetails(Device device, ConnectionStatus status) => new()
+    private static DeviceDetailsDto ToDetails(Device device, ConnectionStatus status, Device? gateway) => new()
     {
         Id = device.Id,
         Name = device.Name,
@@ -714,11 +740,11 @@ public sealed partial class DeviceService : IDeviceService
         ParentDeviceId = device.ParentDeviceId,
         ParentDeviceName = device.ParentDevice?.Name,
         UplinkPort = device.UplinkPort,
-        DefaultGateway = device.ParentDevice?.LanIpAddress,
+        DefaultGateway = gateway?.LanIpAddress,
         IpOutsideUplinkSubnet =
-            device is { IpAddress: not null, ParentDevice: { LanIpAddress: not null, LanPrefixLength: not null } parent } &&
+            gateway is { LanIpAddress: not null, LanPrefixLength: not null } &&
             Ipv4Subnet.TryParse(device.IpAddress, out _) &&
-            !Ipv4Subnet.Contains(parent.LanIpAddress, parent.LanPrefixLength, device.IpAddress),
+            !Ipv4Subnet.Contains(gateway.LanIpAddress, gateway.LanPrefixLength, device.IpAddress),
         LanIpAddress = device.LanIpAddress,
         LanPrefixLength = device.LanPrefixLength,
         DhcpRangeStart = device.DhcpRangeStart,
