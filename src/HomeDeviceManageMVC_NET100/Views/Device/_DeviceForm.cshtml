@@ -34,12 +34,15 @@
     </div>
     <div class="col-md-4">
         <label asp-for="Source" class="form-label"></label>
-        <select asp-for="Source" asp-items="Html.GetEnumSelectList<DeviceSource>()" class="form-select"></select>
+        <select asp-for="Source" asp-items="Html.GetEnumSelectList<DeviceSource>()" class="form-select"
+                data-toggles="#ha-entities" data-show-when="@((int)DeviceSource.HomeAssistant)"></select>
         <span asp-validation-for="Source" class="text-danger"></span>
     </div>
 </div>
 
-<fieldset class="mt-4" id="ha-entities">
+@* 只有資料來源為 Home Assistant 時顯示。伺服器先決定初始狀態（不閃爍、驗證失敗回填時也正確），
+   切換由 wwwroot/js/site.js 處理；隱藏時的實體欄位即使送出，DeviceService 也會忽略。 *@
+<fieldset class="mt-4" id="ha-entities" hidden="@(Model.Source != DeviceSource.HomeAssistant)">
     <legend class="h6">Home Assistant 實體 <small class="text-muted">（資料來源為 Home Assistant 時至少填一個）</small></legend>
     <span asp-validation-for="HaEntities" class="text-danger d-block mb-2"></span>
     @for (var i = 0; i < Model.HaEntities.Count; i++)

@@ -270,6 +270,12 @@ namespace HomeDevice.Infrastructure.Migrations
                             Id = 8,
                             FloorId = 3,
                             Name = "房間C"
+                        },
+                        new
+                        {
+                            Id = 9,
+                            FloorId = 2,
+                            Name = "房間C"
                         });
                 });
 

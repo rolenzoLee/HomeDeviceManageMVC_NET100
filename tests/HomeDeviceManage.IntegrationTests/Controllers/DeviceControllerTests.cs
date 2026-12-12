@@ -291,6 +291,44 @@ public sealed partial class DeviceControllerTests(PostgresFixture postgres) : IA
         (await _client.GetAsync("/Device/Edit/9999", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
+    // ---------- HA 實體區塊顯示 / 隱藏 ----------
+
+    [Fact]
+    public async Task CreateGet_DefaultManualSource_HidesHaEntities()
+    {
+        var html = await GetHtmlAsync("/Device/Create");
+
+        HaEntitiesFieldsetTag(html).ShouldContain("hidden");
+    }
+
+    [Fact]
+    public async Task EditGet_HomeAssistantDevice_ShowsHaEntities()
+    {
+        var id = await SeedAsync("客廳溫濕度", DeviceType.TempHumiditySensor, LivingRoom, "sensor.living_room_temperature");
+
+        var html = await GetHtmlAsync($"/Device/Edit/{id}");
+
+        HaEntitiesFieldsetTag(html).ShouldNotContain("hidden");
+        html.ShouldContain("sensor.living_room_temperature");
+    }
+
+    [Fact]
+    public async Task CreatePost_HomeAssistantWithoutEntity_RerendersWithHaEntitiesVisible()
+    {
+        var response = await PostFormAsync("/Device/Create", "/Device/Create", new()
+        {
+            ["Name"] = "客廳溫濕度",
+            ["Type"] = nameof(DeviceType.TempHumiditySensor),
+            ["RoomId"] = LivingRoom.ToString(),
+            ["Source"] = nameof(DeviceSource.HomeAssistant)
+        });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(Ct));
+        HaEntitiesFieldsetTag(html).ShouldNotContain("hidden");
+        html.ShouldContain("至少需要一個實體 ID");
+    }
+
     // ---------- Delete ----------
 
     [Fact]
@@ -343,6 +381,17 @@ public sealed partial class DeviceControllerTests(PostgresFixture postgres) : IA
 
     [GeneratedRegex("name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"")]
     private static partial Regex AntiforgeryTokenRegex();
+
+    /// <summary>取出 HA 實體區塊的開頭標籤，用來檢查有沒有 hidden 屬性</summary>
+    private static string HaEntitiesFieldsetTag(string html)
+    {
+        var match = HaEntitiesFieldsetRegex().Match(html);
+        match.Success.ShouldBeTrue("頁面沒有 HA 實體區塊");
+        return match.Value;
+    }
+
+    [GeneratedRegex("<fieldset[^>]*id=\"ha-entities\"[^>]*>")]
+    private static partial Regex HaEntitiesFieldsetRegex();
 
     private async Task<int> SeedAsync(string name, DeviceType type, int roomId, params string[] entityIds)
     {
