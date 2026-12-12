@@ -10,7 +10,8 @@
     </div>
     <div class="col-md-3">
         <label asp-for="Type" class="form-label"></label>
-        <select asp-for="Type" asp-items="Html.GetEnumSelectList<DeviceType>()" class="form-select">
+        <select asp-for="Type" asp-items="Html.GetEnumSelectList<DeviceType>()" class="form-select"
+                data-toggles="#lan-settings" data-show-when="@string.Join(",", HomeDevice.Core.Services.DeviceService.LanTypes.Select(t => (int)t))">
             <option value="">請選擇</option>
         </select>
         <span asp-validation-for="Type" class="text-danger"></span>
@@ -34,12 +35,75 @@
     </div>
     <div class="col-md-4">
         <label asp-for="Source" class="form-label"></label>
-        <select asp-for="Source" asp-items="Html.GetEnumSelectList<DeviceSource>()" class="form-select"></select>
+        <select asp-for="Source" asp-items="Html.GetEnumSelectList<DeviceSource>()" class="form-select"
+                data-toggles="#ha-entities" data-show-when="@((int)DeviceSource.HomeAssistant)"></select>
         <span asp-validation-for="Source" class="text-danger"></span>
+    </div>
+    <div class="col-md-4">
+        <label asp-for="Brand" class="form-label"></label>
+        <input asp-for="Brand" class="form-control" placeholder="Asus" />
+        <span asp-validation-for="Brand" class="text-danger"></span>
+    </div>
+    <div class="col-md-4">
+        <label asp-for="Model" class="form-label"></label>
+        <input asp-for="Model" class="form-control" placeholder="RT-AX58U" />
+        <span asp-validation-for="Model" class="text-danger"></span>
+    </div>
+    <div class="col-md-4">
+        <label asp-for="Notes" class="form-label"></label>
+        <input asp-for="Notes" class="form-control" />
+        <span asp-validation-for="Notes" class="text-danger"></span>
     </div>
 </div>
 
-<fieldset class="mt-4" id="ha-entities">
+<fieldset class="mt-4" id="uplink">
+    <legend class="h6">網路連接 <small class="text-muted">（這台設備接在哪台設備的哪個埠；數據機留空）</small></legend>
+    <div class="row g-3">
+        <div class="col-md-8">
+            <label asp-for="ParentDeviceId" class="form-label"></label>
+            <select asp-for="ParentDeviceId" asp-items="Model.UplinkOptions" class="form-select">
+                <option value="">（無，這是最上游）</option>
+            </select>
+            <span asp-validation-for="ParentDeviceId" class="text-danger"></span>
+        </div>
+        <div class="col-md-4">
+            <label asp-for="UplinkPort" class="form-label"></label>
+            <input asp-for="UplinkPort" class="form-control" placeholder="2" />
+            <span asp-validation-for="UplinkPort" class="text-danger"></span>
+        </div>
+    </div>
+</fieldset>
+
+@* 只有路由器 / 數據機有 LAN 網段，類型不是這兩種時隱藏（伺服器也會忽略這些欄位） *@
+<fieldset class="mt-4" id="lan-settings" hidden="@(Model.Type is not { } selectedType || !HomeDevice.Core.Services.DeviceService.LanTypes.Contains(selectedType))">
+    <legend class="h6">LAN 設定 <small class="text-muted">（LAN IP 就是下游設備的預設閘道）</small></legend>
+    <div class="row g-3">
+        <div class="col-md-4">
+            <label asp-for="LanIpAddress" class="form-label"></label>
+            <input asp-for="LanIpAddress" class="form-control" placeholder="192.168.50.1" />
+            <span asp-validation-for="LanIpAddress" class="text-danger"></span>
+        </div>
+        <div class="col-md-2">
+            <label asp-for="LanPrefixLength" class="form-label"></label>
+            <input asp-for="LanPrefixLength" class="form-control" placeholder="24" />
+            <span asp-validation-for="LanPrefixLength" class="text-danger"></span>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="DhcpRangeStart" class="form-label"></label>
+            <input asp-for="DhcpRangeStart" class="form-control" placeholder="192.168.50.10" />
+            <span asp-validation-for="DhcpRangeStart" class="text-danger"></span>
+        </div>
+        <div class="col-md-3">
+            <label asp-for="DhcpRangeEnd" class="form-label"></label>
+            <input asp-for="DhcpRangeEnd" class="form-control" placeholder="192.168.50.100" />
+            <span asp-validation-for="DhcpRangeEnd" class="text-danger"></span>
+        </div>
+    </div>
+</fieldset>
+
+@* 只有資料來源為 Home Assistant 時顯示。伺服器先決定初始狀態（不閃爍、驗證失敗回填時也正確），
+   切換由 wwwroot/js/site.js 處理；隱藏時的實體欄位即使送出，DeviceService 也會忽略。 *@
+<fieldset class="mt-4" id="ha-entities" hidden="@(Model.Source != DeviceSource.HomeAssistant)">
     <legend class="h6">Home Assistant 實體 <small class="text-muted">（資料來源為 Home Assistant 時至少填一個）</small></legend>
     <span asp-validation-for="HaEntities" class="text-danger d-block mb-2"></span>
     @for (var i = 0; i < Model.HaEntities.Count; i++)

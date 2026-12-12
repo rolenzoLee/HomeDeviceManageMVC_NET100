@@ -40,11 +40,11 @@ public sealed class DeviceRepositoryTests(PostgresFixture postgres) : IAsyncLife
         var rooms = await new RoomRepository(db).GetAllAsync(Ct);
 
         (await db.Floors.CountAsync(Ct)).ShouldBe(3);
-        rooms.Count.ShouldBe(8);
+        rooms.Count.ShouldBe(9);
         rooms.Select(r => $"{r.Floor.Name} {r.Name}").ShouldBe(
         [
             "1F 客廳",
-            "2F 房間A", "2F 房間B", "2F 書房",
+            "2F 房間A", "2F 房間B", "2F 房間C", "2F 書房",
             "3F 小客廳", "3F 房間A", "3F 房間B", "3F 房間C"
         ]);
     }

@@ -69,8 +69,20 @@ public sealed class FakeDeviceRepository : IDeviceRepository
         return Task.FromResult(list);
     }
 
-    public Task<Device?> GetByIdAsync(int id, CancellationToken cancellationToken = default) =>
-        Task.FromResult(Active().FirstOrDefault(d => d.Id == id));
+    public Task<Device?> GetByIdAsync(int id, CancellationToken cancellationToken = default)
+    {
+        var device = Active().FirstOrDefault(d => d.Id == id);
+        if (device is not null)
+        {
+            // 對齊 EF 的 Include(ParentDevice)：已刪除的上游查不到
+            device.ParentDevice = Active().FirstOrDefault(d => d.Id == device.ParentDeviceId);
+        }
+
+        return Task.FromResult(device);
+    }
+
+    public Task<int> CountChildrenAsync(int parentDeviceId, CancellationToken cancellationToken = default) =>
+        Task.FromResult(Active().Count(d => d.ParentDeviceId == parentDeviceId));
 
     public Task<bool> NameExistsInRoomAsync(int roomId, string name, int? excludeId = null, CancellationToken cancellationToken = default) =>
         Task.FromResult(Active().Any(d =>

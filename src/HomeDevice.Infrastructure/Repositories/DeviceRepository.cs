@@ -64,7 +64,11 @@ public sealed class DeviceRepository : IDeviceRepository
         _db.Devices
             .Include(d => d.Room).ThenInclude(r => r.Floor)
             .Include(d => d.HaEntities)
+            .Include(d => d.ParentDevice)
             .FirstOrDefaultAsync(d => d.Id == id, cancellationToken);
+
+    public Task<int> CountChildrenAsync(int parentDeviceId, CancellationToken cancellationToken = default) =>
+        _db.Devices.CountAsync(d => d.ParentDeviceId == parentDeviceId, cancellationToken);
 
     public Task<bool> NameExistsInRoomAsync(int roomId, string name, int? excludeId = null, CancellationToken cancellationToken = default) =>
         // 以正規化名稱（大寫）比對達成不分大小寫；全域篩選已排除軟刪除的設備

@@ -17,6 +17,25 @@ public class DeviceInput
 
     public string? MacAddress { get; set; }
 
+    public string? Brand { get; set; }
+
+    public string? Model { get; set; }
+
+    public string? Notes { get; set; }
+
+    public int? ParentDeviceId { get; set; }
+
+    public string? UplinkPort { get; set; }
+
+    /// <summary>以下 LAN 欄位只對路由器 / 數據機有效，其他類型會被忽略</summary>
+    public string? LanIpAddress { get; set; }
+
+    public int? LanPrefixLength { get; set; }
+
+    public string? DhcpRangeStart { get; set; }
+
+    public string? DhcpRangeEnd { get; set; }
+
     public List<HaEntityInput> HaEntities { get; set; } = new();
 }
 

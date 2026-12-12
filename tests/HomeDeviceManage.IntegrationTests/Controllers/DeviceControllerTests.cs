@@ -291,6 +291,131 @@ public sealed partial class DeviceControllerTests(PostgresFixture postgres) : IA
         (await _client.GetAsync("/Device/Edit/9999", Ct)).StatusCode.ShouldBe(HttpStatusCode.NotFound);
     }
 
+    // ---------- HA 實體區塊顯示 / 隱藏 ----------
+
+    [Fact]
+    public async Task CreateGet_DefaultManualSource_HidesHaEntities()
+    {
+        var html = await GetHtmlAsync("/Device/Create");
+
+        HaEntitiesFieldsetTag(html).ShouldContain("hidden");
+    }
+
+    [Fact]
+    public async Task EditGet_HomeAssistantDevice_ShowsHaEntities()
+    {
+        var id = await SeedAsync("客廳溫濕度", DeviceType.TempHumiditySensor, LivingRoom, "sensor.living_room_temperature");
+
+        var html = await GetHtmlAsync($"/Device/Edit/{id}");
+
+        HaEntitiesFieldsetTag(html).ShouldNotContain("hidden");
+        html.ShouldContain("sensor.living_room_temperature");
+    }
+
+    [Fact]
+    public async Task CreatePost_HomeAssistantWithoutEntity_RerendersWithHaEntitiesVisible()
+    {
+        var response = await PostFormAsync("/Device/Create", "/Device/Create", new()
+        {
+            ["Name"] = "客廳溫濕度",
+            ["Type"] = nameof(DeviceType.TempHumiditySensor),
+            ["RoomId"] = LivingRoom.ToString(),
+            ["Source"] = nameof(DeviceSource.HomeAssistant)
+        });
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(Ct));
+        HaEntitiesFieldsetTag(html).ShouldNotContain("hidden");
+        html.ShouldContain("至少需要一個實體 ID");
+    }
+
+    // ---------- 網路拓樸 ----------
+
+    [Fact]
+    public async Task CreatePost_RouterAndChildPc_DetailsShowUplinkAndDerivedGateway()
+    {
+        var routerResponse = await PostFormAsync("/Device/Create", "/Device/Create", new()
+        {
+            ["Name"] = "2F 路由器",
+            ["Type"] = nameof(DeviceType.Router),
+            ["RoomId"] = Bedroom.ToString(),
+            ["Source"] = nameof(DeviceSource.Manual),
+            ["Brand"] = "Asus",
+            ["Model"] = "RT-AX58U",
+            ["LanIpAddress"] = "192.168.50.1",
+            ["LanPrefixLength"] = "24",
+            ["DhcpRangeStart"] = "192.168.50.10",
+            ["DhcpRangeEnd"] = "192.168.50.100"
+        });
+        routerResponse.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+        var routerId = int.Parse(routerResponse.Headers.Location!.OriginalString.Split('/').Last());
+
+        var pcResponse = await PostFormAsync("/Device/Create", "/Device/Create", new()
+        {
+            ["Name"] = "書房電腦",
+            ["Type"] = nameof(DeviceType.PC),
+            ["RoomId"] = Bedroom.ToString(),
+            ["Source"] = nameof(DeviceSource.Manual),
+            ["IpAddress"] = "192.168.50.20",
+            ["ParentDeviceId"] = routerId.ToString(),
+            ["UplinkPort"] = "LAN 1"
+        });
+        pcResponse.StatusCode.ShouldBe(HttpStatusCode.Redirect);
+
+        var routerHtml = await GetHtmlAsync($"/Device/Details/{routerId}");
+        routerHtml.ShouldContain("Asus RT-AX58U");
+        routerHtml.ShouldContain("192.168.50.1/24");
+        routerHtml.ShouldContain("255.255.255.0");
+
+        var pcHtml = await GetHtmlAsync(pcResponse.Headers.Location!.OriginalString);
+        pcHtml.ShouldContain("2F 路由器");
+        pcHtml.ShouldContain("連接埠 LAN 1");
+        pcHtml.ShouldContain("192.168.50.1"); // 預設閘道 = 上游的 LAN IP
+        pcHtml.ShouldNotContain("subnet-warning");
+    }
+
+    [Fact]
+    public async Task EditGet_ListsOnlyNetworkDevicesAsUplinkOptions()
+    {
+        await SeedAsync("客廳路由器", DeviceType.Router, LivingRoom);
+        var pcId = await SeedAsync("客廳電腦", DeviceType.PC, LivingRoom);
+
+        var html = await GetHtmlAsync($"/Device/Edit/{pcId}");
+
+        var uplinkSelect = Regex.Match(html, "<select[^>]*id=\"ParentDeviceId\"[\\s\\S]*?</select>").Value;
+        uplinkSelect.ShouldContain("客廳路由器");
+        uplinkSelect.ShouldNotContain("客廳電腦");
+    }
+
+    [Fact]
+    public async Task CreateGet_LanSettingsHiddenUntilRouterSelected()
+    {
+        var html = await GetHtmlAsync("/Device/Create");
+
+        Regex.Match(html, "<fieldset[^>]*id=\"lan-settings\"[^>]*>").Value.ShouldContain("hidden");
+    }
+
+    [Fact]
+    public async Task DeletePost_DeviceWithChildren_StaysOnConfirmPageWithError()
+    {
+        var routerId = await SeedAsync("客廳路由器", DeviceType.Router, LivingRoom);
+        await WithServiceAsync(service => service.CreateAsync(new DeviceInput
+        {
+            Name = "客廳電腦",
+            Type = DeviceType.PC,
+            RoomId = LivingRoom,
+            ParentDeviceId = routerId
+        }, Ct));
+
+        var response = await PostFormAsync($"/Device/Delete/{routerId}", $"/Device/Delete/{routerId}", new());
+
+        response.StatusCode.ShouldBe(HttpStatusCode.OK);
+        var html = WebUtility.HtmlDecode(await response.Content.ReadAsStringAsync(Ct));
+        html.ShouldContain("還有 1 台設備接在這台設備下游");
+        await WithDbAsync(async db =>
+            (await db.Devices.SingleAsync(d => d.Id == routerId, Ct)).IsDeleted.ShouldBeFalse());
+    }
+
     // ---------- Delete ----------
 
     [Fact]
@@ -343,6 +468,17 @@ public sealed partial class DeviceControllerTests(PostgresFixture postgres) : IA
 
     [GeneratedRegex("name=\"__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)\"")]
     private static partial Regex AntiforgeryTokenRegex();
+
+    /// <summary>取出 HA 實體區塊的開頭標籤，用來檢查有沒有 hidden 屬性</summary>
+    private static string HaEntitiesFieldsetTag(string html)
+    {
+        var match = HaEntitiesFieldsetRegex().Match(html);
+        match.Success.ShouldBeTrue("頁面沒有 HA 實體區塊");
+        return match.Value;
+    }
+
+    [GeneratedRegex("<fieldset[^>]*id=\"ha-entities\"[^>]*>")]
+    private static partial Regex HaEntitiesFieldsetRegex();
 
     private async Task<int> SeedAsync(string name, DeviceType type, int roomId, params string[] entityIds)
     {

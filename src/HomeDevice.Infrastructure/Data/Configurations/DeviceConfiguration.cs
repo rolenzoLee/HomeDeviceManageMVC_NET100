@@ -27,6 +27,20 @@ internal sealed class DeviceConfiguration : IEntityTypeConfiguration<Device>
 
         builder.Property(d => d.IpAddress).HasMaxLength(Device.IpAddressMaxLength);
         builder.Property(d => d.MacAddress).HasMaxLength(Device.MacAddressMaxLength);
+        builder.Property(d => d.Brand).HasMaxLength(Device.BrandMaxLength);
+        builder.Property(d => d.Model).HasMaxLength(Device.ModelMaxLength);
+        builder.Property(d => d.Notes).HasMaxLength(Device.NotesMaxLength);
+        builder.Property(d => d.UplinkPort).HasMaxLength(Device.UplinkPortMaxLength);
+        builder.Property(d => d.LanIpAddress).HasMaxLength(Device.IpAddressMaxLength);
+        builder.Property(d => d.DhcpRangeStart).HasMaxLength(Device.IpAddressMaxLength);
+        builder.Property(d => d.DhcpRangeEnd).HasMaxLength(Device.IpAddressMaxLength);
+
+        // 網路拓樸：自我參照的外鍵（設備 → 上游設備）。
+        // Restrict：有下游的設備不能被實體刪除；軟刪除前由 DeviceService 檢查。
+        builder.HasOne(d => d.ParentDevice)
+            .WithMany()
+            .HasForeignKey(d => d.ParentDeviceId)
+            .OnDelete(DeleteBehavior.Restrict);
 
         // 軟刪除：一般查詢自動排除已刪除的設備
         builder.HasQueryFilter(d => !d.IsDeleted);
