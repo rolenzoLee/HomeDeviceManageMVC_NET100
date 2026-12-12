@@ -5,6 +5,8 @@
 
 <h1 class="h3 mb-3">刪除設備</h1>
 
+<div asp-validation-summary="ModelOnly" class="alert alert-danger" role="alert" id="delete-errors"></div>
+
 <div class="alert alert-warning">確定要刪除這台設備嗎？刪除後不會出現在清單中，但異動紀錄會保留。</div>
 
 <partial name="_DeviceSummary" model="Model" />

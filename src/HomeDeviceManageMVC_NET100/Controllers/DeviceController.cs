@@ -51,22 +51,22 @@ public class DeviceController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Create(DeviceFormViewModel model, CancellationToken cancellationToken)
+    public async Task<IActionResult> Create(DeviceFormViewModel form, CancellationToken cancellationToken)
     {
         if (ModelState.IsValid)
         {
-            var result = await _deviceService.CreateAsync(model.ToInput(), cancellationToken);
+            var result = await _deviceService.CreateAsync(form.ToInput(), cancellationToken);
             if (result.Succeeded)
             {
-                TempData[MessageKey] = $"已新增設備「{model.Name?.Trim()}」";
+                TempData[MessageKey] = $"已新增設備「{form.Name?.Trim()}」";
                 return RedirectToAction(nameof(Details), new { id = result.Value });
             }
 
             AddErrors(result);
         }
 
-        await PrepareFormAsync(model, cancellationToken);
-        return View(model);
+        await PrepareFormAsync(form, cancellationToken);
+        return View(form);
     }
 
     [HttpGet]
@@ -85,12 +85,12 @@ public class DeviceController : Controller
 
     [HttpPost]
     [ValidateAntiForgeryToken]
-    public async Task<IActionResult> Edit(int id, DeviceFormViewModel model, CancellationToken cancellationToken)
+    public async Task<IActionResult> Edit(int id, DeviceFormViewModel form, CancellationToken cancellationToken)
     {
-        model.Id = id;
+        form.Id = id;
         if (ModelState.IsValid)
         {
-            var result = await _deviceService.UpdateAsync(id, model.ToInput(), cancellationToken);
+            var result = await _deviceService.UpdateAsync(id, form.ToInput(), cancellationToken);
             if (result.NotFound)
             {
                 return NotFound();
@@ -98,15 +98,15 @@ public class DeviceController : Controller
 
             if (result.Succeeded)
             {
-                TempData[MessageKey] = $"已更新設備「{model.Name?.Trim()}」";
+                TempData[MessageKey] = $"已更新設備「{form.Name?.Trim()}」";
                 return RedirectToAction(nameof(Details), new { id });
             }
 
             AddErrors(result);
         }
 
-        await PrepareFormAsync(model, cancellationToken);
-        return View(model);
+        await PrepareFormAsync(form, cancellationToken);
+        return View(form);
     }
 
     [HttpGet]
@@ -127,6 +127,14 @@ public class DeviceController : Controller
             return NotFound();
         }
 
+        if (!result.Succeeded)
+        {
+            // 例如下游還有設備：留在確認頁並顯示原因
+            AddErrors(result);
+            var device = await _deviceService.GetByIdAsync(id, cancellationToken);
+            return device.NotFound ? NotFound() : View(nameof(Delete), device.Value);
+        }
+
         TempData[MessageKey] = "已刪除設備";
         return RedirectToAction(nameof(Index));
     }
@@ -143,6 +151,12 @@ public class DeviceController : Controller
     {
         var rooms = await _deviceService.GetRoomOptionsAsync(cancellationToken);
         model.RoomOptions = BuildRoomOptions(rooms);
+
+        var uplinks = await _deviceService.GetUplinkOptionsAsync(model.Id, cancellationToken);
+        model.UplinkOptions = uplinks
+            .Select(d => new SelectListItem($"{d.Name}（{d.FloorName} {d.Type.GetDisplayName()}）", d.Id.ToString()))
+            .ToList();
+
         model.PadHaEntityRows();
     }
 

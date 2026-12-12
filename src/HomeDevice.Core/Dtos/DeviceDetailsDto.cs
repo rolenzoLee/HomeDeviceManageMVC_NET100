@@ -14,6 +14,23 @@ public record DeviceDetailsDto
     public DeviceSource Source { get; init; }
     public string? IpAddress { get; init; }
     public string? MacAddress { get; init; }
+    public string? Brand { get; init; }
+    public string? Model { get; init; }
+    public string? Notes { get; init; }
+    public int? ParentDeviceId { get; init; }
+    public string? ParentDeviceName { get; init; }
+    public string? UplinkPort { get; init; }
+
+    /// <summary>預設閘道：由上游設備的 LAN IP 推得，不另外儲存</summary>
+    public string? DefaultGateway { get; init; }
+
+    /// <summary>設備 IP 不在上游設備的 LAN 網段內（可能是資料填錯或接線不符）</summary>
+    public bool IpOutsideUplinkSubnet { get; init; }
+
+    public string? LanIpAddress { get; init; }
+    public int? LanPrefixLength { get; init; }
+    public string? DhcpRangeStart { get; init; }
+    public string? DhcpRangeEnd { get; init; }
     public ConnectionStatus Status { get; init; }
     public DateTime? LastSeenAt { get; init; }
     public DateTime CreatedAt { get; init; }

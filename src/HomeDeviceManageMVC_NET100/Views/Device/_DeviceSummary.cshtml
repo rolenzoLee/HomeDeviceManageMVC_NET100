@@ -15,6 +15,49 @@
     <dd class="col-sm-9">@(Model.IpAddress ?? "—")</dd>
     <dt class="col-sm-3">MAC 位址</dt>
     <dd class="col-sm-9">@(Model.MacAddress ?? "—")</dd>
+    <dt class="col-sm-3">品牌 / 型號</dt>
+    <dd class="col-sm-9">@(string.Join(" ", new[] { Model.Brand, Model.Model }.Where(s => s is not null)) is { Length: > 0 } brandModel ? brandModel : "—")</dd>
+    <dt class="col-sm-3">上游設備</dt>
+    <dd class="col-sm-9" id="device-uplink">
+        @if (Model.ParentDeviceId is { } parentId)
+        {
+            <a asp-action="Details" asp-route-id="@parentId">@Model.ParentDeviceName</a>
+            @if (Model.UplinkPort is not null)
+            {
+                <span>，連接埠 @Model.UplinkPort</span>
+            }
+        }
+        else
+        {
+            <span>—</span>
+        }
+    </dd>
+    <dt class="col-sm-3">預設閘道</dt>
+    <dd class="col-sm-9">
+        @(Model.DefaultGateway ?? "—")
+        @if (Model.IpOutsideUplinkSubnet)
+        {
+            <div class="text-warning small" id="subnet-warning">IP 位址不在上游設備的 LAN 網段內，請確認 IP 或上游設定是否正確</div>
+        }
+    </dd>
+    @if (Model.LanIpAddress is not null)
+    {
+        <dt class="col-sm-3">LAN 網段</dt>
+        <dd class="col-sm-9" id="device-lan">
+            @Model.LanIpAddress/@Model.LanPrefixLength
+            @if (Model.LanPrefixLength is { } prefix)
+            {
+                <span class="text-muted">（遮罩 @HomeDevice.Core.Common.Ipv4Subnet.ToMask(prefix)）</span>
+            }
+        </dd>
+        <dt class="col-sm-3">DHCP 範圍</dt>
+        <dd class="col-sm-9">@(Model.DhcpRangeStart is null && Model.DhcpRangeEnd is null ? "—" : $"{Model.DhcpRangeStart ?? "?"} – {Model.DhcpRangeEnd ?? "?"}")</dd>
+    }
+    @if (Model.Notes is not null)
+    {
+        <dt class="col-sm-3">說明</dt>
+        <dd class="col-sm-9">@Model.Notes</dd>
+    }
     <dt class="col-sm-3">最後上線</dt>
     <dd class="col-sm-9">@(Model.LastSeenAt?.ToLocalTime().ToString("yyyy-MM-dd HH:mm") ?? "—")</dd>
     @if (Model.HaEntities.Count > 0)

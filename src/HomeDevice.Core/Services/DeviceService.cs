@@ -26,6 +26,26 @@ public sealed partial class DeviceService : IDeviceService
     internal const string IpField = nameof(DeviceInput.IpAddress);
     internal const string MacField = nameof(DeviceInput.MacAddress);
     internal const string HaEntitiesField = nameof(DeviceInput.HaEntities);
+    internal const string BrandField = nameof(DeviceInput.Brand);
+    internal const string ModelField = nameof(DeviceInput.Model);
+    internal const string NotesField = nameof(DeviceInput.Notes);
+    internal const string ParentField = nameof(DeviceInput.ParentDeviceId);
+    internal const string UplinkPortField = nameof(DeviceInput.UplinkPort);
+    internal const string LanIpField = nameof(DeviceInput.LanIpAddress);
+    internal const string LanPrefixField = nameof(DeviceInput.LanPrefixLength);
+    internal const string DhcpStartField = nameof(DeviceInput.DhcpRangeStart);
+    internal const string DhcpEndField = nameof(DeviceInput.DhcpRangeEnd);
+
+    /// <summary>可以當作上游、讓其他設備接上去的類型</summary>
+    public static readonly IReadOnlySet<DeviceType> UplinkTypes =
+        new HashSet<DeviceType> { DeviceType.Modem, DeviceType.Router, DeviceType.NetworkSwitch };
+
+    /// <summary>有 LAN 網段（會發 IP 給下游）的類型</summary>
+    public static readonly IReadOnlySet<DeviceType> LanTypes =
+        new HashSet<DeviceType> { DeviceType.Modem, DeviceType.Router };
+
+    /// <summary>往上找上游時的最大層數，防止資料異常時無限迴圈</summary>
+    private const int MaxTopologyDepth = 32;
 
     internal const string DuplicateNameMessage = "此房間已有同名的設備";
 
@@ -101,6 +121,15 @@ public sealed partial class DeviceService : IDeviceService
     {
         var rooms = await _rooms.GetAllAsync(cancellationToken);
         return rooms.Select(r => new RoomOptionDto(r.Id, r.Name, r.FloorId, r.Floor?.Name ?? string.Empty)).ToList();
+    }
+
+    public async Task<IReadOnlyList<DeviceOptionDto>> GetUplinkOptionsAsync(int? excludeId = null, CancellationToken cancellationToken = default)
+    {
+        var devices = await _devices.SearchAsync(new DeviceQuery(), cancellationToken);
+        return devices
+            .Where(d => UplinkTypes.Contains(d.Type) && d.Id != excludeId)
+            .Select(d => new DeviceOptionDto(d.Id, d.Name, d.Type, d.Room?.Floor?.Name ?? string.Empty))
+            .ToList();
     }
 
     // ---------- 新增 / 編輯 / 刪除 ----------
@@ -192,6 +221,16 @@ public sealed partial class DeviceService : IDeviceService
             return ServiceResult.NotFoundResult();
         }
 
+        // 下游還有設備時不能刪，否則樹狀圖會斷掉一截（下游指向一台看不到的設備）
+        var children = await _devices.CountChildrenAsync(id, cancellationToken);
+        if (children > 0)
+        {
+            return ServiceResult.Failure(new Dictionary<string, string>
+            {
+                [string.Empty] = $"還有 {children} 台設備接在這台設備下游，請先把它們改接到其他設備"
+            });
+        }
+
         var snapshot = Snapshot(device);
 
         // 軟刪除：資料列保留；HA 實體對應移除，讓同一個 entity_id 之後可以指派給新設備（原對應記在 Log 裡）
@@ -220,7 +259,16 @@ public sealed partial class DeviceService : IDeviceService
         DeviceSource Source,
         string? IpAddress,
         string? MacAddress,
-        IReadOnlyList<HaEntityInput> HaEntities);
+        IReadOnlyList<HaEntityInput> HaEntities,
+        string? Brand,
+        string? Model,
+        string? Notes,
+        int? ParentDeviceId,
+        string? UplinkPort,
+        string? LanIpAddress,
+        int? LanPrefixLength,
+        string? DhcpRangeStart,
+        string? DhcpRangeEnd);
 
     private async Task<(NormalizedInput Input, Dictionary<string, string> Errors)> ValidateAsync(
         DeviceInput input,
@@ -260,9 +308,30 @@ public sealed partial class DeviceService : IDeviceService
             errors[RoomField] = "房間不存在";
         }
 
-        var ip = NormalizeIp(input.IpAddress, errors);
+        var ip = NormalizeIp(input.IpAddress, IpField, errors);
         var mac = NormalizeMac(input.MacAddress, errors);
         var entities = NormalizeEntities(input, errors);
+
+        var brand = NormalizeText(input.Brand, Device.BrandMaxLength, BrandField, "品牌", errors);
+        var model = NormalizeText(input.Model, Device.ModelMaxLength, ModelField, "型號", errors);
+        var notes = NormalizeText(input.Notes, Device.NotesMaxLength, NotesField, "說明", errors);
+
+        var parentId = input.ParentDeviceId;
+        var uplinkPort = NormalizeText(input.UplinkPort, Device.UplinkPortMaxLength, UplinkPortField, "上游連接埠", errors);
+        if (parentId is null)
+        {
+            uplinkPort = null; // 沒有上游就沒有連接埠
+        }
+        else
+        {
+            var parentError = await ValidateParentAsync(parentId.Value, excludeId, cancellationToken);
+            if (parentError is not null)
+            {
+                errors[ParentField] = parentError;
+            }
+        }
+
+        var lan = NormalizeLan(input, type, errors);
 
         // 前面都通過才查資料庫的唯一性，避免多餘查詢
         if (errors.Count == 0)
@@ -283,10 +352,146 @@ public sealed partial class DeviceService : IDeviceService
             }
         }
 
-        return (new NormalizedInput(name, type, roomId, input.Source, ip, mac, entities), errors);
+        return (new NormalizedInput(
+            name, type, roomId, input.Source, ip, mac, entities,
+            brand, model, notes, parentId, uplinkPort,
+            lan.LanIp, lan.Prefix, lan.DhcpStart, lan.DhcpEnd), errors);
     }
 
-    private static string? NormalizeIp(string? value, Dictionary<string, string> errors)
+    /// <summary>上游設備要存在、類型可當上游，而且不能形成環（自己接自己、或接到自己的下游）</summary>
+    private async Task<string?> ValidateParentAsync(int parentId, int? selfId, CancellationToken cancellationToken)
+    {
+        if (parentId == selfId)
+        {
+            return "設備不能接在自己下面";
+        }
+
+        var parent = await _devices.GetByIdAsync(parentId, cancellationToken);
+        if (parent is null)
+        {
+            return "上游設備不存在";
+        }
+
+        if (!UplinkTypes.Contains(parent.Type))
+        {
+            return "上游設備必須是數據機、路由器或網路交換器";
+        }
+
+        // 從上游一路往上走，如果走到自己，代表會形成環
+        var current = parent;
+        for (var depth = 0; selfId is not null && current.ParentDeviceId is { } nextId; depth++)
+        {
+            if (nextId == selfId)
+            {
+                return "不能接到自己的下游設備，這樣會形成迴圈";
+            }
+
+            if (depth >= MaxTopologyDepth)
+            {
+                return "網路層數過深，請檢查上游設定";
+            }
+
+            current = await _devices.GetByIdAsync(nextId, cancellationToken);
+            if (current is null)
+            {
+                break;
+            }
+        }
+
+        return null;
+    }
+
+    private sealed record LanSettings(string? LanIp, int? Prefix, string? DhcpStart, string? DhcpEnd);
+
+    /// <summary>LAN 設定只對路由器 / 數據機有效；其他類型一律清空（就像手動設備會忽略 HA 實體）</summary>
+    private static LanSettings NormalizeLan(DeviceInput input, DeviceType type, Dictionary<string, string> errors)
+    {
+        if (!LanTypes.Contains(type))
+        {
+            return new LanSettings(null, null, null, null);
+        }
+
+        var lanIp = NormalizeIpv4(input.LanIpAddress, LanIpField, "LAN IP", errors);
+        var prefix = input.LanPrefixLength;
+        var dhcpStart = NormalizeIpv4(input.DhcpRangeStart, DhcpStartField, "DHCP 起始位址", errors);
+        var dhcpEnd = NormalizeIpv4(input.DhcpRangeEnd, DhcpEndField, "DHCP 結束位址", errors);
+
+        if (prefix is not null and not (>= 1 and <= 32))
+        {
+            errors[LanPrefixField] = "前綴長度要在 1 到 32 之間，家用網路通常是 24";
+        }
+
+        if (lanIp is null)
+        {
+            if (prefix is not null || dhcpStart is not null || dhcpEnd is not null)
+            {
+                errors[LanIpField] = "要填 LAN IP，前綴長度與 DHCP 範圍才有意義";
+            }
+
+            return new LanSettings(null, prefix, dhcpStart, dhcpEnd);
+        }
+
+        if (prefix is null)
+        {
+            errors[LanPrefixField] = "請填 LAN 網段的前綴長度，例如 24（= 255.255.255.0）";
+        }
+        else if (!errors.ContainsKey(LanPrefixField))
+        {
+            if (dhcpStart is not null && !errors.ContainsKey(DhcpStartField) && !Ipv4Subnet.Contains(lanIp, prefix, dhcpStart))
+            {
+                errors[DhcpStartField] = "DHCP 起始位址不在 LAN 網段內";
+            }
+
+            if (dhcpEnd is not null && !errors.ContainsKey(DhcpEndField) && !Ipv4Subnet.Contains(lanIp, prefix, dhcpEnd))
+            {
+                errors[DhcpEndField] = "DHCP 結束位址不在 LAN 網段內";
+            }
+        }
+
+        if (dhcpStart is not null && dhcpEnd is not null &&
+            !errors.ContainsKey(DhcpStartField) && !errors.ContainsKey(DhcpEndField) &&
+            !Ipv4Subnet.IsInOrder(dhcpStart, dhcpEnd))
+        {
+            errors[DhcpEndField] = "DHCP 結束位址不能小於起始位址";
+        }
+
+        return new LanSettings(lanIp, prefix, dhcpStart, dhcpEnd);
+    }
+
+    private static string? NormalizeIpv4(string? value, string field, string label, Dictionary<string, string> errors)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var trimmed = value.Trim();
+        if (trimmed.Count(c => c == '.') == 3 && Ipv4Subnet.TryParse(trimmed, out _))
+        {
+            return IPAddress.Parse(trimmed).ToString();
+        }
+
+        errors[field] = $"{label}格式不正確，例如 192.168.1.1";
+        return trimmed;
+    }
+
+    private static string? NormalizeText(string? value, int maxLength, string field, string label, Dictionary<string, string> errors)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+        {
+            return null;
+        }
+
+        var trimmed = value.Trim();
+        if (trimmed.Length > maxLength)
+        {
+            errors[field] = $"{label}不可超過 {maxLength} 個字";
+        }
+
+        return trimmed;
+    }
+
+    private static string? NormalizeIp(string? value, string field, Dictionary<string, string> errors)
     {
         if (string.IsNullOrWhiteSpace(value))
         {
@@ -301,7 +506,7 @@ public sealed partial class DeviceService : IDeviceService
             return address.ToString();
         }
 
-        errors[IpField] = "IP 位址格式不正確";
+        errors[field] = "IP 位址格式不正確";
         return trimmed;
     }
 
@@ -375,6 +580,15 @@ public sealed partial class DeviceService : IDeviceService
         device.Source = input.Source;
         device.IpAddress = input.IpAddress;
         device.MacAddress = input.MacAddress;
+        device.Brand = input.Brand;
+        device.Model = input.Model;
+        device.Notes = input.Notes;
+        device.ParentDeviceId = input.ParentDeviceId;
+        device.UplinkPort = input.UplinkPort;
+        device.LanIpAddress = input.LanIpAddress;
+        device.LanPrefixLength = input.LanPrefixLength;
+        device.DhcpRangeStart = input.DhcpRangeStart;
+        device.DhcpRangeEnd = input.DhcpRangeEnd;
 
         // 依 entity_id 比對：保留既有的（更新角色）、移除不再需要的、加入新的
         device.HaEntities.RemoveAll(e => input.HaEntities.All(i => i.EntityId != e.EntityId));
@@ -420,6 +634,15 @@ public sealed partial class DeviceService : IDeviceService
         [nameof(Device.Source)] = device.Source.ToString(),
         [nameof(Device.IpAddress)] = device.IpAddress,
         [nameof(Device.MacAddress)] = device.MacAddress,
+        [nameof(Device.Brand)] = device.Brand,
+        [nameof(Device.Model)] = device.Model,
+        [nameof(Device.Notes)] = device.Notes,
+        [nameof(Device.ParentDeviceId)] = device.ParentDeviceId?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        [nameof(Device.UplinkPort)] = device.UplinkPort,
+        [nameof(Device.LanIpAddress)] = device.LanIpAddress,
+        [nameof(Device.LanPrefixLength)] = device.LanPrefixLength?.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        [nameof(Device.DhcpRangeStart)] = device.DhcpRangeStart,
+        [nameof(Device.DhcpRangeEnd)] = device.DhcpRangeEnd,
         [nameof(Device.HaEntities)] = string.Join(", ", device.HaEntities
             .OrderBy(e => e.EntityId, StringComparer.Ordinal)
             .Select(e => $"{e.EntityId} ({e.Role})"))
@@ -485,6 +708,21 @@ public sealed partial class DeviceService : IDeviceService
         Source = device.Source,
         IpAddress = device.IpAddress,
         MacAddress = device.MacAddress,
+        Brand = device.Brand,
+        Model = device.Model,
+        Notes = device.Notes,
+        ParentDeviceId = device.ParentDeviceId,
+        ParentDeviceName = device.ParentDevice?.Name,
+        UplinkPort = device.UplinkPort,
+        DefaultGateway = device.ParentDevice?.LanIpAddress,
+        IpOutsideUplinkSubnet =
+            device is { IpAddress: not null, ParentDevice: { LanIpAddress: not null, LanPrefixLength: not null } parent } &&
+            Ipv4Subnet.TryParse(device.IpAddress, out _) &&
+            !Ipv4Subnet.Contains(parent.LanIpAddress, parent.LanPrefixLength, device.IpAddress),
+        LanIpAddress = device.LanIpAddress,
+        LanPrefixLength = device.LanPrefixLength,
+        DhcpRangeStart = device.DhcpRangeStart,
+        DhcpRangeEnd = device.DhcpRangeEnd,
         Status = status,
         LastSeenAt = device.LastSeenAt,
         CreatedAt = device.CreatedAt,

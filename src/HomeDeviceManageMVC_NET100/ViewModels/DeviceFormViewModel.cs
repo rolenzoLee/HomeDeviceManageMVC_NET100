@@ -39,11 +39,49 @@ public class DeviceFormViewModel
     [StringLength(Device.MacAddressMaxLength)]
     public string? MacAddress { get; set; }
 
+    [Display(Name = "品牌")]
+    [StringLength(Device.BrandMaxLength, ErrorMessage = "品牌不可超過 {1} 個字")]
+    public string? Brand { get; set; }
+
+    [Display(Name = "型號")]
+    [StringLength(Device.ModelMaxLength, ErrorMessage = "型號不可超過 {1} 個字")]
+    public string? Model { get; set; }
+
+    [Display(Name = "說明")]
+    [StringLength(Device.NotesMaxLength, ErrorMessage = "說明不可超過 {1} 個字")]
+    public string? Notes { get; set; }
+
+    [Display(Name = "上游設備")]
+    public int? ParentDeviceId { get; set; }
+
+    [Display(Name = "上游連接埠")]
+    [StringLength(Device.UplinkPortMaxLength)]
+    public string? UplinkPort { get; set; }
+
+    [Display(Name = "LAN IP")]
+    [StringLength(Device.IpAddressMaxLength)]
+    public string? LanIpAddress { get; set; }
+
+    [Display(Name = "前綴長度")]
+    [Range(1, 32, ErrorMessage = "前綴長度要在 1 到 32 之間")]
+    public int? LanPrefixLength { get; set; }
+
+    [Display(Name = "DHCP 起始")]
+    [StringLength(Device.IpAddressMaxLength)]
+    public string? DhcpRangeStart { get; set; }
+
+    [Display(Name = "DHCP 結束")]
+    [StringLength(Device.IpAddressMaxLength)]
+    public string? DhcpRangeEnd { get; set; }
+
     [Display(Name = "Home Assistant 實體")]
     public List<HaEntityFormRow> HaEntities { get; set; } = [];
 
     [ValidateNever]
     public IEnumerable<SelectListItem> RoomOptions { get; set; } = [];
+
+    [ValidateNever]
+    public IEnumerable<SelectListItem> UplinkOptions { get; set; } = [];
 
     public DeviceInput ToInput() => new()
     {
@@ -53,6 +91,15 @@ public class DeviceFormViewModel
         Source = Source,
         IpAddress = IpAddress,
         MacAddress = MacAddress,
+        Brand = Brand,
+        Model = Model,
+        Notes = Notes,
+        ParentDeviceId = ParentDeviceId,
+        UplinkPort = UplinkPort,
+        LanIpAddress = LanIpAddress,
+        LanPrefixLength = LanPrefixLength,
+        DhcpRangeStart = DhcpRangeStart,
+        DhcpRangeEnd = DhcpRangeEnd,
         HaEntities = HaEntities
             .Select(r => new HaEntityInput { EntityId = r.EntityId, Role = r.Role })
             .ToList()
@@ -67,6 +114,15 @@ public class DeviceFormViewModel
         Source = dto.Source,
         IpAddress = dto.IpAddress,
         MacAddress = dto.MacAddress,
+        Brand = dto.Brand,
+        Model = dto.Model,
+        Notes = dto.Notes,
+        ParentDeviceId = dto.ParentDeviceId,
+        UplinkPort = dto.UplinkPort,
+        LanIpAddress = dto.LanIpAddress,
+        LanPrefixLength = dto.LanPrefixLength,
+        DhcpRangeStart = dto.DhcpRangeStart,
+        DhcpRangeEnd = dto.DhcpRangeEnd,
         HaEntities = dto.HaEntities.Select(e => new HaEntityFormRow { EntityId = e.EntityId, Role = e.Role }).ToList()
     };
 

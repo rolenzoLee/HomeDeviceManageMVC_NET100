@@ -12,6 +12,9 @@ public interface IDeviceService
 
     Task<IReadOnlyList<RoomOptionDto>> GetRoomOptionsAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>可當作上游的設備（路由器、數據機、交換器），excludeId 用於編輯時排除自己</summary>
+    Task<IReadOnlyList<DeviceOptionDto>> GetUplinkOptionsAsync(int? excludeId = null, CancellationToken cancellationToken = default);
+
     /// <summary>新增設備，成功時 Value 為新設備 Id</summary>
     Task<ServiceResult<int>> CreateAsync(DeviceInput input, CancellationToken cancellationToken = default);
 
