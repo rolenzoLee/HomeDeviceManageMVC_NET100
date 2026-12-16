@@ -27,7 +27,8 @@
 - **資料**：EF Core 10、PostgreSQL 17（Npgsql）、Docker Compose（本機資料庫）
 - **整合**：Home Assistant REST API
 - **測試**：xUnit v3、NSubstitute、Shouldly、WebApplicationFactory、Testcontainers（PostgreSQL）、Microsoft.Testing.Platform 覆蓋率
-- **CI**：GitHub Actions（每次 push / PR 自動建置與測試）
+- **CI**：GitHub Actions（每次 push / PR 自動建置、測試，並驗證 Docker 映像可建置）
+- **部署**：Docker、Google Cloud Run、Cloud SQL for PostgreSQL、Cloud Build、Artifact Registry、Secret Manager、IAP（見 [docs/deploy-gcp.md](docs/deploy-gcp.md)）
 
 ## 系統架構
 
@@ -53,6 +54,9 @@ HomeDeviceManageMVC_NET100 (Web)   Controllers、Views、ViewModels、Program.cs
 
 ```
 compose.yaml                               本機開發用 PostgreSQL
+Dockerfile / cloudbuild.yaml               容器映像（web、migrator）與 Cloud Build 設定
+deploy/                                    容器進入點與部署腳本
+docs/deploy-gcp.md                         GCP 部署架構與步驟
 src/HomeDeviceManageMVC_NET100/            Web（MVC）
 src/HomeDevice.Core/                       核心：實體、介面、商業邏輯
 src/HomeDevice.Infrastructure/             EF Core、Migrations、Repository、HA 用戶端
@@ -92,6 +96,15 @@ dotnet user-secrets init
 dotnet user-secrets set "HomeAssistant:BaseUrl" "http://homeassistant.local:8123/"
 dotnet user-secrets set "HomeAssistant:AccessToken" "<你的 Long-Lived Access Token>"
 ```
+
+### 以容器執行
+
+```powershell
+docker build --target web -t hdm-web .
+docker build --target migrator -t hdm-migrator .
+```
+
+`migrator` 是 EF Core migrations bundle，以環境變數 `ConnectionStrings__Default` 連線並套用 Migration；`web` 監聽 8080。雲端部署方式見 [docs/deploy-gcp.md](docs/deploy-gcp.md)。
 
 ## 測試
 

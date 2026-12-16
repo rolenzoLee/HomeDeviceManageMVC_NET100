@@ -1,0 +1,12 @@
+**/bin/
+**/obj/
+**/TestResults/
+**/coveragereport/
+**/.vs/
+**/*.user
+.git/
+.github/
+tests/
+*.md
+secrets.json
+appsettings.*.local.json

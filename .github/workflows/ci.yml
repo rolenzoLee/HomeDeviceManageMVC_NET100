@@ -50,3 +50,32 @@ jobs:
           name: test-results
           path: TestResults
           if-no-files-found: ignore
+
+  # 確認 Dockerfile 的兩個映像都能建置（不推送）；建置失敗代表部署也會失敗
+  docker-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: 取得程式碼
+        uses: actions/checkout@v5
+
+      - name: 設定 Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: 建置網站映像
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: web
+          push: false
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - name: 建置 migration 映像
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: migrator
+          push: false
+          cache-from: type=gha
