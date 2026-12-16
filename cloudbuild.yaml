@@ -1,0 +1,13 @@
+# Cloud Build：一次建置網站與 migration 兩個映像並推到 Artifact Registry
+steps:
+- name: gcr.io/cloud-builders/docker
+  env: ['DOCKER_BUILDKIT=1']
+  args: ['build', '--target', 'web', '-t', '${_IMG}/web:${_TAG}', '.']
+- name: gcr.io/cloud-builders/docker
+  env: ['DOCKER_BUILDKIT=1']
+  args: ['build', '--target', 'migrator', '-t', '${_IMG}/migrator:${_TAG}', '.']
+images:
+- '${_IMG}/web:${_TAG}'
+- '${_IMG}/migrator:${_TAG}'
+options:
+  logging: CLOUD_LOGGING_ONLY
