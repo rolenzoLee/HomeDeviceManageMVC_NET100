@@ -1,0 +1,104 @@
+# 持續部署：main 有新 commit 且 CI 通過後 → 建置一次映像 → 自動部署 staging → 人工核准後部署 prod
+# 以 Workload Identity Federation 登入 GCP，repo 內不存任何金鑰。
+name: CD
+
+on:
+  workflow_run:
+    workflows: [ CI ]
+    types: [ completed ]
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write           # 向 GitHub 取得 OIDC token，交換 GCP 短效憑證
+
+concurrency:                # 部署一次一個，不取消進行中的部署
+  group: cd-main
+  cancel-in-progress: false
+
+env:
+  PROJECT_ID: home-device-manage
+  REGION: asia-east1
+  IMAGE_BASE: asia-east1-docker.pkg.dev/home-device-manage/hdm
+  WIF_PROVIDER: projects/316563436675/locations/global/workloadIdentityPools/github/providers/github-oidc
+  DEPLOYER_SA: hdm-deployer@home-device-manage.iam.gserviceaccount.com
+  BUILDER_SA: projects/home-device-manage/serviceAccounts/hdm-builder@home-device-manage.iam.gserviceaccount.com
+
+jobs:
+  build:
+    # workflow_run 不論 CI 成敗都會觸發，只在 CI 成功時部署
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # workflow_run 時建置 CI 驗證過的那個 commit
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - id: tag
+        run: echo "tag=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOYER_SA }}
+
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: Cloud Build 建置 web 與 migrator 映像
+        run: >
+          gcloud builds submit --project="$PROJECT_ID"
+          --config=cloudbuild.yaml
+          --service-account="$BUILDER_SA"
+          --substitutions=_IMG="$IMAGE_BASE",_TAG="${{ steps.tag.outputs.tag }}"
+          .
+
+  deploy-staging:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: staging
+      url: https://hdm-staging-316563436675.asia-east1.run.app
+    steps:
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOYER_SA }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: 套用 Migration
+        run: |
+          gcloud run jobs update hdm-migrate-staging --project="$PROJECT_ID" --region="$REGION" \
+            --image="$IMAGE_BASE/migrator:${{ needs.build.outputs.tag }}"
+          gcloud run jobs execute hdm-migrate-staging --project="$PROJECT_ID" --region="$REGION" --wait
+      - name: 部署網站
+        run: >
+          gcloud run deploy hdm-staging --project="$PROJECT_ID" --region="$REGION"
+          --image="$IMAGE_BASE/web:${{ needs.build.outputs.tag }}"
+
+  deploy-prod:
+    needs: [ build, deploy-staging ]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: production       # 在 GitHub 設定 Required reviewers，按核准後才會執行
+      url: https://hdm-prod-316563436675.asia-east1.run.app
+    steps:
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ env.WIF_PROVIDER }}
+          service_account: ${{ env.DEPLOYER_SA }}
+      - uses: google-github-actions/setup-gcloud@v3
+      - name: 套用 Migration
+        run: |
+          gcloud run jobs update hdm-migrate-prod --project="$PROJECT_ID" --region="$REGION" \
+            --image="$IMAGE_BASE/migrator:${{ needs.build.outputs.tag }}"
+          gcloud run jobs execute hdm-migrate-prod --project="$PROJECT_ID" --region="$REGION" --wait
+      - name: 部署網站
+        run: >
+          gcloud run deploy hdm-prod --project="$PROJECT_ID" --region="$REGION"
+          --image="$IMAGE_BASE/web:${{ needs.build.outputs.tag }}"
