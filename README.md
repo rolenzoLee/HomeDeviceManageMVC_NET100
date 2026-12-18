@@ -27,7 +27,7 @@
 - **資料**：EF Core 10、PostgreSQL 17（Npgsql）、Docker Compose（本機資料庫）
 - **整合**：Home Assistant REST API
 - **測試**：xUnit v3、NSubstitute、Shouldly、WebApplicationFactory、Testcontainers（PostgreSQL）、Microsoft.Testing.Platform 覆蓋率
-- **CI**：GitHub Actions（每次 push / PR 自動建置、測試，並驗證 Docker 映像可建置）
+- **CI/CD**：GitHub Actions（每次 push / PR 自動建置、測試、驗證 Docker 映像；main 通過後自動部署 staging，核准後部署 prod）
 - **部署**：Docker、Google Cloud Run、Cloud SQL for PostgreSQL、Cloud Build、Artifact Registry、Secret Manager、IAP（見 [docs/deploy-gcp.md](docs/deploy-gcp.md)）
 
 ## 系統架構

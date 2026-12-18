@@ -1,4 +1,4 @@
-# 部署到 Google Cloud（staging）
+# 部署到 Google Cloud
 
 網站以容器部署在 **Cloud Run**，資料庫用 **Cloud SQL for PostgreSQL**，只允許經 **IAP**（Google 帳號登入）的指定使用者存取。
 
@@ -28,14 +28,27 @@ GitHub repo ──► Cloud Build ──► Artifact Registry (web / migrator �
 | 權限 | 建置與執行各用專屬服務帳戶（`hdm-builder`、`hdm-run-staging`），只給需要的角色 | 最小權限 |
 | 成本 | `db-f1-micro`、`--edition=ENTERPRISE`、Cloud Run `min-instances=0` | 試用額度內可負擔；PG16 以上不指定 edition 會預設昂貴的 Enterprise Plus |
 
-## 日常部署
+## 自動部署（GitHub Actions）
 
-在 Cloud Shell：
+`.github/workflows/cd.yml`：`main` 有新 commit 且 CI 通過後自動執行。
 
-```bash
-git clone https://github.com/rolenzoLee/HomeDeviceManageMVC_NET100 hdm && cd hdm
-sh deploy/deploy-staging.sh
 ```
+CI 通過 ──► build：Cloud Build 建置 web / migrator 映像（tag = commit SHA）
+              │
+              ▼
+          deploy-staging：Migration Job → 部署 hdm-staging（自動）
+              │
+              ▼
+          deploy-prod：等待 production 環境核准 → Migration Job → 部署 hdm-prod
+```
+
+- **建置一次、部署兩次**：staging 與 prod 用同一個映像 tag，prod 跑的就是 staging 驗證過的版本。
+- **免金鑰**：以 Workload Identity Federation 用 GitHub OIDC token 換取 GCP 短效憑證；provider 的條件只接受本 repo（`assertion.repository`）。
+- **部署帳戶** `hdm-deployer` 只有：Cloud Build 建置、Cloud Run 部署（`run.developer`）、建置來源 bucket、以及「以 `hdm-builder` / `hdm-run-*` 身分執行」的權限。
+- 部署只換映像（`--image`），其餘設定（Cloud SQL、Secret、IAP、環境變數）沿用服務現有設定。
+- **核准**：GitHub → Settings → Environments → `production` 設 Required reviewers。
+
+手動部署（例如 Cloud Shell 測試）仍可用 `sh deploy/deploy-staging.sh`。
 
 ## 一次性建置的 GCP 資源
 
@@ -76,6 +89,34 @@ gcloud secrets add-iam-policy-binding db-conn-staging \
   --member=serviceAccount:hdm-run-staging@$P.iam.gserviceaccount.com --role=roles/secretmanager.secretAccessor
 ```
 
+### prod 與 CD 用的資源
+
+prod 與 staging 同樣做法（`hdm-run-prod`、`hdm-migrate-prod`、`hdm-prod`，`ASPNETCORE_ENVIRONMENT=Production`，`--max-instances=2`）。
+
+```bash
+REPO=rolenzoLee/HomeDeviceManageMVC_NET100; PN=316563436675
+D=hdm-deployer@$P.iam.gserviceaccount.com
+
+# Workload Identity Federation：只信任本 repo 的 GitHub Actions token
+gcloud iam workload-identity-pools create github --location=global
+gcloud iam workload-identity-pools providers create-oidc github-oidc --location=global --workload-identity-pool=github \
+  --issuer-uri=https://token.actions.githubusercontent.com \
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
+  --attribute-condition="assertion.repository=='$REPO'"
+
+# 部署帳戶
+gcloud iam service-accounts create hdm-deployer
+gcloud iam service-accounts add-iam-policy-binding $D --role=roles/iam.workloadIdentityUser \
+  --member="principalSet://iam.googleapis.com/projects/$PN/locations/global/workloadIdentityPools/github/attribute.repository/$REPO"
+for ROLE in roles/cloudbuild.builds.editor roles/run.developer roles/serviceusage.serviceUsageConsumer roles/logging.viewer; do
+  gcloud projects add-iam-policy-binding $P --member=serviceAccount:$D --role=$ROLE --condition=None
+done
+gcloud storage buckets add-iam-policy-binding gs://${P}_cloudbuild --member=serviceAccount:$D --role=roles/storage.admin
+for SA in hdm-builder hdm-run-staging hdm-run-prod; do
+  gcloud iam service-accounts add-iam-policy-binding $SA@$P.iam.gserviceaccount.com --member=serviceAccount:$D --role=roles/iam.serviceAccountUser
+done
+```
+
 ### IAP
 
 ```bash
@@ -110,7 +151,6 @@ rm -f /tmp/iap.yaml
 
 ## 待辦
 
-- prod 環境（`hdm-prod`、`db-conn-prod` 已建立）
-- GitHub Actions 自動部署（Workload Identity Federation，免金鑰）
+- 監控與告警（Uptime check、錯誤率）
 - 以 Terraform 管理上述資源
 - 經 Tailscale 連回家中 Home Assistant（`deploy/start.sh` 已預留，設定 `TS_AUTHKEY` 才啟用）
