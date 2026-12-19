@@ -33,6 +33,8 @@ gcloud run deploy hdm-staging --project=$P --region=$R \
   --set-secrets=ConnectionStrings__Default=db-conn-staging:latest \
   --set-env-vars=ASPNETCORE_ENVIRONMENT=Staging,Features__AllowSwitchControl=false \
   --memory=512Mi --cpu=1 --min-instances=0 --max-instances=1 \
+  --startup-probe=httpGet.path=/healthz/ready,periodSeconds=3,timeoutSeconds=3,failureThreshold=20 \
+  --liveness-probe=httpGet.path=/healthz/live,periodSeconds=30,timeoutSeconds=3,failureThreshold=3 \
   --no-allow-unauthenticated
 
 gcloud run services describe hdm-staging --project=$P --region=$R --format="value(status.url)"

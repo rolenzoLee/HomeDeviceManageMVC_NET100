@@ -1,5 +1,6 @@
 using HomeDevice.Core.Interfaces;
 using HomeDevice.Infrastructure.Data;
+using HomeDevice.Infrastructure.Health;
 using HomeDevice.Infrastructure.HomeAssistant;
 using HomeDevice.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
@@ -35,6 +36,10 @@ public static class DependencyInjection
 
         services.AddScoped<IDeviceRepository, DeviceRepository>();
         services.AddScoped<IRoomRepository, RoomRepository>();
+
+        // 健康檢查：資料庫連線屬於「就緒」檢查（HA 是選用的外部服務，不列入，避免 HA 斷線時網站被判定故障）
+        services.AddHealthChecks()
+            .AddCheck<DatabaseHealthCheck>("database", tags: [HealthCheckTags.Ready]);
 
         // Home Assistant REST API（設定放在 HomeAssistant 區段，Token 用 User Secrets）
         services.Configure<HomeAssistantOptions>(configuration.GetSection(HomeAssistantOptions.SectionName));
