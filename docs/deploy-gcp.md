@@ -118,6 +118,8 @@ gcloud storage buckets add-iam-policy-binding gs://$P-cd-source --member=service
 for SA in hdm-builder hdm-run-staging hdm-run-prod; do
   gcloud iam service-accounts add-iam-policy-binding $SA@$P.iam.gserviceaccount.com --member=serviceAccount:$D --role=roles/iam.serviceAccountUser
 done
+# 更新 Cloud Run Job / 服務時，Cloud Run 會以部署者身分確認映像存在
+gcloud artifacts repositories add-iam-policy-binding hdm --location=$R --member=serviceAccount:$D --role=roles/artifactregistry.reader
 ```
 
 ### IAP
@@ -143,6 +145,31 @@ gcloud iap settings set /tmp/iap.yaml --resource-type=cloud-run --region=$R --se
 rm -f /tmp/iap.yaml
 ```
 
+## 健康檢查與監控
+
+### 健康檢查端點
+
+| 路徑 | 檢查內容 | Cloud Run 用途 |
+| --- | --- | --- |
+| `/healthz/live` | 行程有回應（不查相依服務） | 存活探測：每 30 秒，連續 3 次失敗才重啟容器 |
+| `/healthz/ready` | 資料庫可連線 | 啟動探測：每 3 秒，最多等約 60 秒；失敗的新版本不會接到流量 |
+
+- 存活探測刻意不查資料庫：資料庫短暫斷線時重啟容器沒有幫助，只會讓情況更糟。
+- Home Assistant 是選用的外部服務，不列入健康檢查；HA 斷線時網站仍正常運作。
+- 探測由 Cloud Run 從內部直接打容器，不經過 IAP。探測設定寫在 CD 的 `gcloud run deploy` 參數中。
+
+### 告警（Cloud Monitoring，通知寄到 Email）
+
+| 告警 | 條件 |
+| --- | --- |
+| hdm-prod 5xx errors | 5 分鐘內 5xx 回應超過 3 次 |
+| hdm-prod p95 latency > 3s | p95 延遲超過 3 秒持續 5 分鐘 |
+| Cloud SQL CPU > 80% | 持續 10 分鐘 |
+| Cloud SQL disk > 80% | 持續 5 分鐘 |
+| Migration job failed | 任一 Migration Job 執行失敗 |
+
+網站在 IAP 後面，外部 Uptime check 只會被導向登入頁，所以改用 Cloud Run 與 Cloud SQL 內建指標。另有專案預算告警（US$5）。
+
 ## 遇過的問題
 
 | 現象 | 原因與解法 |
@@ -150,11 +177,11 @@ rm -f /tmp/iap.yaml
 | Cloud Shell `docker push` 到 `*.pkg.dev` 出現 connection refused | 改用 Cloud Build 建置與推送 |
 | `gcloud builds submit` 回 `PERMISSION_DENIED` | 專案沒有預設 Compute SA；建立 `hdm-builder` 並以 `--service-account` 指定 |
 | IAP 已授權仍顯示 "You don't have access" | Gmail 帳號在組織外，改用自訂 OAuth 用戶端（見上） |
+| CD 更新 Cloud Run Job 時 `artifactregistry.repositories.downloadArtifacts` denied | 部署者需要映像倉庫的讀取權限，在 `hdm` 倉庫上給 `hdm-deployer` `artifactregistry.reader` |
 | CD 的 `gcloud builds submit` 回 "forbidden from accessing the bucket [<專案>_cloudbuild]" | 預設 bucket 會檢查擁有權，需要專案層級 `storage.buckets.list`；改用專用 bucket 並以 `--gcs-source-staging-dir` 指定，權限只給在該 bucket 上 |
 | 容器啟動出現 `/bin/sh^M` | Windows checkout 把 `.sh` 轉成 CRLF；`.gitattributes` 設 `*.sh text eol=lf` |
 
 ## 待辦
 
-- 監控與告警（Uptime check、錯誤率）
 - 以 Terraform 管理上述資源
 - 經 Tailscale 連回家中 Home Assistant（`deploy/start.sh` 已預留，設定 `TS_AUTHKEY` 才啟用）
