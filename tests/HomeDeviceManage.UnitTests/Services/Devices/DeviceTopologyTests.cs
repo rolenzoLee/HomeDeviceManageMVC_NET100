@@ -236,6 +236,92 @@ public class DeviceTopologyTests
         log.NewValue.ShouldNotBeNull().ShouldContain($"\"ParentDeviceId\":\"{routerId}\"");
     }
 
+    // ---------- GetTopologyAsync（樹狀圖）----------
+
+    [Fact]
+    public async Task GetTopologyAsync_ChainOfSwitches_BuildsNestedTree()
+    {
+        var modemId = await CreateModemAsync();
+        var switch1 = await CreateOkAsync(Input("switch 1", DeviceType.NetworkSwitch) with { ParentDeviceId = modemId, UplinkPort = "1" });
+        var switch2 = await CreateOkAsync(Input("switch 2", DeviceType.NetworkSwitch) with { ParentDeviceId = switch1, UplinkPort = "8" });
+        var pcId = await CreateOkAsync(Input("三樓電腦", DeviceType.PC) with { ParentDeviceId = switch2, UplinkPort = "3" });
+
+        var topology = await _sut.GetTopologyAsync(Ct);
+
+        var root = topology.Roots.ShouldHaveSingleItem();
+        root.Id.ShouldBe(modemId);
+        root.LanIpAddress.ShouldBe("192.168.213.1");
+        root.DescendantCount.ShouldBe(3);
+        var s1 = root.Children.ShouldHaveSingleItem();
+        s1.Id.ShouldBe(switch1);
+        s1.UplinkPort.ShouldBe("1");
+        var s2 = s1.Children.ShouldHaveSingleItem();
+        s2.Id.ShouldBe(switch2);
+        s2.Children.ShouldHaveSingleItem().Id.ShouldBe(pcId);
+        topology.Unlinked.ShouldBeEmpty();
+        topology.DeviceCount.ShouldBe(4);
+    }
+
+    [Fact]
+    public async Task GetTopologyAsync_Children_OrderedByPortNumberThenUnnumbered()
+    {
+        var modemId = await CreateModemAsync();
+        await CreateOkAsync(Input("沒填埠", DeviceType.PC) with { ParentDeviceId = modemId });
+        await CreateOkAsync(Input("埠10", DeviceType.PC) with { ParentDeviceId = modemId, UplinkPort = "10" });
+        await CreateOkAsync(Input("埠LAN3", DeviceType.PC) with { ParentDeviceId = modemId, UplinkPort = "LAN 3" });
+        await CreateOkAsync(Input("埠2", DeviceType.PC) with { ParentDeviceId = modemId, UplinkPort = "2" });
+
+        var topology = await _sut.GetTopologyAsync(Ct);
+
+        topology.Roots.ShouldHaveSingleItem().Children.Select(c => c.Name)
+            .ShouldBe(["埠2", "埠LAN3", "埠10", "沒填埠"]);
+    }
+
+    [Fact]
+    public async Task GetTopologyAsync_DeviceWithoutUplink_ListedAsUnlinkedButNetworkDeviceIsRoot()
+    {
+        var routerId = await CreateOkAsync(Input("孤立路由器", DeviceType.Router));
+        var sensorId = await CreateOkAsync(Input("客廳溫濕度", DeviceType.TempHumiditySensor));
+
+        var topology = await _sut.GetTopologyAsync(Ct);
+
+        topology.Roots.ShouldHaveSingleItem().Id.ShouldBe(routerId);
+        topology.Unlinked.ShouldHaveSingleItem().Id.ShouldBe(sensorId);
+    }
+
+    [Fact]
+    public async Task GetTopologyAsync_NoDevices_ReturnsEmpty()
+    {
+        var topology = await _sut.GetTopologyAsync(Ct);
+
+        topology.Roots.ShouldBeEmpty();
+        topology.Unlinked.ShouldBeEmpty();
+        topology.DeviceCount.ShouldBe(0);
+    }
+
+    [Fact]
+    public async Task GetTopologyAsync_CorruptedCycle_DoesNotLoopAndListsDevices()
+    {
+        // 正常流程會擋下循環；這裡直接改資料模擬資料庫異常
+        var aId = await CreateOkAsync(Input("交換器A", DeviceType.NetworkSwitch));
+        var bId = await CreateOkAsync(Input("交換器B", DeviceType.NetworkSwitch) with { ParentDeviceId = aId });
+        _repository.Devices.Single(d => d.Id == aId).ParentDeviceId = bId;
+
+        var topology = await _sut.GetTopologyAsync(Ct);
+
+        topology.Roots.ShouldBeEmpty();
+        topology.Unlinked.Select(d => d.Id).ShouldBe([aId, bId], ignoreOrder: true);
+    }
+
+    [Theory]
+    [InlineData("2", 2)]
+    [InlineData("LAN 3", 3)]
+    [InlineData("port10", 10)]
+    [InlineData("WAN", null)]
+    [InlineData(null, null)]
+    public void PortNumber_ExtractsFirstNumber(string? port, int? expected) =>
+        NetworkTopologyBuilder.PortNumber(port).ShouldBe(expected);
+
     // ---------- helpers ----------
 
     private static TopologyInput Input(string name, DeviceType type) => new()

@@ -105,6 +105,13 @@ public sealed partial class DeviceService : IDeviceService
         return items.ToList();
     }
 
+    public async Task<NetworkTopologyDto> GetTopologyAsync(CancellationToken cancellationToken = default)
+    {
+        var devices = await _devices.SearchAsync(new DeviceQuery(), cancellationToken);
+        var states = await LoadHaStatesIfNeededAsync(devices, cancellationToken);
+        return NetworkTopologyBuilder.Build(devices.Select(d => (d, ResolveStatus(d, states))).ToList());
+    }
+
     public async Task<ServiceResult<DeviceDetailsDto>> GetByIdAsync(int id, CancellationToken cancellationToken = default)
     {
         var device = await _devices.GetByIdAsync(id, cancellationToken);

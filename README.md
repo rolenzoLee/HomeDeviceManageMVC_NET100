@@ -15,6 +15,7 @@
 | ✅ | 設備異動稽核紀錄（DeviceLog，只記錄變動欄位） |
 | ✅ | 從 Home Assistant 讀取設備狀態（在線 / 離線 / 未知） |
 | ✅ | 資料庫持久化（EF Core + PostgreSQL，Migration 與樓層房間 Seed） |
+| ✅ | 網路拓樸樹狀圖（依上游設備 / 埠組成，顯示 LAN 網段、IP 與連線狀態） |
 | ⏳ | 樓層 / 房間管理 |
 | ⏳ | 智慧開關控制（功能開關 `Features:AllowSwitchControl` 已預留） |
 

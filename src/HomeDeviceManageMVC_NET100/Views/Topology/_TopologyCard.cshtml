@@ -1,0 +1,22 @@
+@model TopologyNodeDto
+<span class="topology-card @(Model.LanIpAddress is not null ? "topology-card-gateway" : "")">
+    @if (!string.IsNullOrEmpty(Model.UplinkPort))
+    {
+        <span class="badge text-bg-light border me-1 topology-port" title="接在上游設備的埠">埠 @Model.UplinkPort</span>
+    }
+    <a asp-controller="Device" asp-action="Details" asp-route-id="@Model.Id" class="fw-semibold">@Model.Name</a>
+    <span class="text-muted small ms-1">@Model.Type.GetDisplayName() · @Model.FloorName @Model.RoomName</span>
+    @if (Model.LanIpAddress is not null)
+    {
+        <span class="small ms-2 topology-lan" title="LAN 網段（下游設備的預設閘道）">LAN @Model.LanIpAddress@(Model.LanPrefixLength is { } p ? $"/{p}" : "")</span>
+    }
+    else if (Model.IpAddress is not null)
+    {
+        <span class="small ms-2 font-monospace">@Model.IpAddress</span>
+    }
+    <span class="ms-2"><partial name="_StatusBadge" model="Model.Status" /></span>
+    @if (Model.Children.Count > 0)
+    {
+        <span class="text-muted small ms-2 topology-count">下游 @Model.DescendantCount 台</span>
+    }
+</span>
