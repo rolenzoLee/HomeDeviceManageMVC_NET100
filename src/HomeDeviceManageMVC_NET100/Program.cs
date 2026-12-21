@@ -3,6 +3,8 @@ using HomeDevice.Core.Options;
 using HomeDevice.Core.Services;
 using HomeDevice.Infrastructure;
 using HomeDevice.Infrastructure.Data;
+using HomeDevice.Infrastructure.Health;
+using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -39,6 +41,12 @@ app.UseRouting();
 app.UseAuthorization();
 
 app.MapStaticAssets();
+
+// 健康檢查（Cloud Run 探測用）：
+//   /healthz/live  存活：行程有回應即可，不檢查相依服務（避免資料庫短暫斷線時容器被一直重啟）
+//   /healthz/ready 就緒：資料庫可連線（啟動探測用，連不上的新版本不會接到流量）
+app.MapHealthChecks("/healthz/live", new HealthCheckOptions { Predicate = _ => false });
+app.MapHealthChecks("/healthz/ready", new HealthCheckOptions { Predicate = check => check.Tags.Contains(HealthCheckTags.Ready) });
 
 app.MapControllerRoute(
     name: "default",
