@@ -1,0 +1,52 @@
+@model NetworkTopologyDto
+@{
+    ViewData["Title"] = "網路拓樸";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <div>
+        <h1 class="h3 mb-0">網路拓樸</h1>
+        <div class="text-muted small" id="topology-summary">
+            共 @Model.DeviceCount 台設備，@Model.OnlineCount 台在線
+        </div>
+    </div>
+    <a asp-controller="Device" asp-action="Index" class="btn btn-outline-secondary">設備清單</a>
+</div>
+
+@if (Model.Roots.Count == 0)
+{
+    <div class="alert alert-light border" id="no-topology">
+        尚無網路設備。新增數據機或路由器後，在其他設備的編輯頁設定「上游設備」即可組成拓樸圖。
+        <a asp-controller="Device" asp-action="Create">新增設備</a>
+    </div>
+}
+else
+{
+    <ul class="topology-tree" id="topology-tree">
+        @foreach (var root in Model.Roots)
+        {
+            <partial name="_TopologyNode" model="root" />
+        }
+    </ul>
+}
+
+@if (Model.Unlinked.Count > 0)
+{
+    <h2 class="h5 mt-4">尚未設定上游的設備</h2>
+    <p class="text-muted small mb-2">在設備的編輯頁設定「上游設備」與「上游埠」，就會出現在上方的樹狀圖中。</p>
+    <ul class="list-group" id="unlinked-devices">
+        @foreach (var device in Model.Unlinked)
+        {
+            <li class="list-group-item d-flex justify-content-between align-items-center" data-device-id="@device.Id">
+                <span>
+                    <a asp-controller="Device" asp-action="Details" asp-route-id="@device.Id">@device.Name</a>
+                    <span class="text-muted small ms-2">@device.Type.GetDisplayName() · @device.FloorName @device.RoomName</span>
+                </span>
+                <span>
+                    <a asp-controller="Device" asp-action="Edit" asp-route-id="@device.Id" class="btn btn-sm btn-outline-primary me-2">設定上游</a>
+                    <partial name="_StatusBadge" model="device.Status" />
+                </span>
+            </li>
+        }
+    </ul>
+}

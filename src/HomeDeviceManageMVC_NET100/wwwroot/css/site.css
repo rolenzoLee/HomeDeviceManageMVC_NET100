@@ -29,3 +29,76 @@ body {
 .form-floating > .form-control-plaintext:focus::placeholder, .form-floating > .form-control:focus::placeholder {
   text-align: start;
 }
+/* ---------- 網路拓樸樹狀圖 ---------- */
+.topology-tree,
+.topology-tree ul {
+  list-style: none;
+  margin: 0;
+  padding-left: 0;
+}
+
+.topology-tree ul {
+  margin-left: 1.25rem;
+}
+
+.topology-node {
+  position: relative;
+  padding: 0.25rem 0 0.25rem 1.5rem;
+}
+
+/* 連接線：垂直線 + 指向節點的水平線 */
+.topology-tree ul > .topology-node::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  border-left: 1px solid var(--bs-border-color);
+}
+
+.topology-tree ul > .topology-node:last-child::before {
+  bottom: auto;
+  height: 1.35rem;
+}
+
+.topology-tree ul > .topology-node::after {
+  content: "";
+  position: absolute;
+  top: 1.35rem;
+  left: 0;
+  width: 1.25rem;
+  border-top: 1px solid var(--bs-border-color);
+}
+
+.topology-tree > .topology-node {
+  padding-left: 0;
+}
+
+.topology-node > details > summary {
+  list-style: none;
+  cursor: pointer;
+}
+
+.topology-node > details > summary::-webkit-details-marker {
+  display: none;
+}
+
+.topology-card {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.15rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: 0.375rem;
+  background: var(--bs-body-bg);
+}
+
+.topology-card-gateway {
+  border-color: var(--bs-primary-border-subtle);
+  background: var(--bs-primary-bg-subtle);
+}
+
+.topology-node > details:not([open]) > summary .topology-card {
+  border-style: dashed;
+}

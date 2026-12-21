@@ -8,6 +8,9 @@ public interface IDeviceService
     /// <summary>依條件查詢設備；HA 來源的設備會以 HA 即時狀態呈現</summary>
     Task<IReadOnlyList<DeviceSummaryDto>> SearchAsync(DeviceQuery query, CancellationToken cancellationToken = default);
 
+    /// <summary>網路拓樸樹（依上游設備關係），HA 來源的設備會以 HA 即時狀態呈現</summary>
+    Task<NetworkTopologyDto> GetTopologyAsync(CancellationToken cancellationToken = default);
+
     Task<ServiceResult<DeviceDetailsDto>> GetByIdAsync(int id, CancellationToken cancellationToken = default);
 
     Task<IReadOnlyList<RoomOptionDto>> GetRoomOptionsAsync(CancellationToken cancellationToken = default);

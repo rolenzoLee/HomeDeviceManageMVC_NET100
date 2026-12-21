@@ -1,0 +1,21 @@
+@model TopologyNodeDto
+<li class="topology-node" data-device-id="@Model.Id" data-device-type="@Model.Type">
+    @if (Model.Children.Count > 0)
+    {
+        <details open>
+            <summary>
+                <partial name="_TopologyCard" model="Model" />
+            </summary>
+            <ul>
+                @foreach (var child in Model.Children)
+                {
+                    <partial name="_TopologyNode" model="child" />
+                }
+            </ul>
+        </details>
+    }
+    else
+    {
+        <partial name="_TopologyCard" model="Model" />
+    }
+</li>
