@@ -22,7 +22,9 @@ env:
   REGION: asia-east1
   IMAGE_BASE: asia-east1-docker.pkg.dev/home-device-manage/hdm
   WIF_PROVIDER: projects/316563436675/locations/global/workloadIdentityPools/github/providers/github-oidc
+  # 建置與 staging 用 hdm-deployer；prod 用 hdm-deployer-prod，GCP 只接受 production 環境（核准後）的 token
   DEPLOYER_SA: hdm-deployer@home-device-manage.iam.gserviceaccount.com
+  PROD_DEPLOYER_SA: hdm-deployer-prod@home-device-manage.iam.gserviceaccount.com
   BUILDER_SA: projects/home-device-manage/serviceAccounts/hdm-builder@home-device-manage.iam.gserviceaccount.com
   # 專用的原始碼上傳 bucket：預設的 <專案>_cloudbuild bucket 需要專案層級 storage.buckets.list 權限
   SOURCE_STAGING_DIR: gs://home-device-manage-cd-source/source
@@ -106,7 +108,7 @@ jobs:
       - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           workload_identity_provider: ${{ env.WIF_PROVIDER }}
-          service_account: ${{ env.DEPLOYER_SA }}
+          service_account: ${{ env.PROD_DEPLOYER_SA }}
       - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
       - name: 套用 Migration
         run: |
