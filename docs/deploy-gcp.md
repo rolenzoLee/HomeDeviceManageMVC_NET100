@@ -43,8 +43,10 @@ CI 通過 ──► build：Cloud Build 建置 web / migrator 映像（tag = com
 ```
 
 - **建置一次、部署兩次**：staging 與 prod 用同一個映像 tag，prod 跑的就是 staging 驗證過的版本。
-- **免金鑰**：以 Workload Identity Federation 用 GitHub OIDC token 換取 GCP 短效憑證；provider 的條件只接受本 repo（`assertion.repository`）。
-- **部署帳戶** `hdm-deployer` 只有：Cloud Build 建置、Cloud Run 部署（`run.developer`）、專用原始碼 bucket、以及「以 `hdm-builder` / `hdm-run-*` 身分執行」的權限。
+- **免金鑰**：以 Workload Identity Federation 用 GitHub OIDC token 換取 GCP 短效憑證；provider 的條件只接受本 repo（以 `repository_id` 判斷）的 `main` 分支。
+- **部署帳戶分開**：
+  - `hdm-deployer`：Cloud Build 建置，並只能更新 staging 的服務與 Migration Job。
+  - `hdm-deployer-prod`：只能更新 prod 的服務與 Migration Job，而且只有 GitHub `production` 環境的工作能使用。GitHub 在核准後才簽發該環境的 token，所以 GCP 也會要求先核准。
 - 部署只換映像（`--image`），其餘設定（Cloud SQL、Secret、IAP、環境變數）沿用服務現有設定。
 - **核准**：GitHub → Settings → Environments → `production` 設 Required reviewers。
 
@@ -101,25 +103,42 @@ D=hdm-deployer@$P.iam.gserviceaccount.com
 gcloud iam workload-identity-pools create github --location=global
 gcloud iam workload-identity-pools providers create-oidc github-oidc --location=global --workload-identity-pool=github \
   --issuer-uri=https://token.actions.githubusercontent.com \
-  --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref" \
-  --attribute-condition="assertion.repository=='$REPO'"
+  --attribute-mapping="google.subject=assertion.sub,attribute.repository=assertion.repository,attribute.ref=assertion.ref,attribute.deploy_env=assertion.sub.endsWith(':environment:production') ? 'production' : 'other'" \
+  --attribute-condition="assertion.repository_id=='1491268521' && assertion.ref=='refs/heads/main'"
+POOL=principalSet://iam.googleapis.com/projects/$PN/locations/global/workloadIdentityPools/github
 
-# 部署帳戶
+# 部署帳戶：建置與 staging
 gcloud iam service-accounts create hdm-deployer
 gcloud iam service-accounts add-iam-policy-binding $D --role=roles/iam.workloadIdentityUser \
-  --member="principalSet://iam.googleapis.com/projects/$PN/locations/global/workloadIdentityPools/github/attribute.repository/$REPO"
-for ROLE in roles/cloudbuild.builds.editor roles/run.developer roles/serviceusage.serviceUsageConsumer roles/logging.viewer; do
+  --member="$POOL/attribute.repository/$REPO"
+for ROLE in roles/cloudbuild.builds.editor roles/run.viewer roles/serviceusage.serviceUsageConsumer roles/logging.viewer; do
   gcloud projects add-iam-policy-binding $P --member=serviceAccount:$D --role=$ROLE --condition=None
 done
 # 建置原始碼上傳用的專用 bucket（7 天後自動刪除）
 gcloud storage buckets create gs://$P-cd-source --location=$R --uniform-bucket-level-access --public-access-prevention
 gcloud storage buckets add-iam-policy-binding gs://$P-cd-source --member=serviceAccount:$D --role=roles/storage.admin
 gcloud storage buckets add-iam-policy-binding gs://$P-cd-source --member=serviceAccount:hdm-builder@$P.iam.gserviceaccount.com --role=roles/storage.objectViewer
-for SA in hdm-builder hdm-run-staging hdm-run-prod; do
+for SA in hdm-builder hdm-run-staging; do
   gcloud iam service-accounts add-iam-policy-binding $SA@$P.iam.gserviceaccount.com --member=serviceAccount:$D --role=roles/iam.serviceAccountUser
 done
 # 更新 Cloud Run Job / 服務時，Cloud Run 會以部署者身分確認映像存在
 gcloud artifacts repositories add-iam-policy-binding hdm --location=$R --member=serviceAccount:$D --role=roles/artifactregistry.reader
+# Cloud Run 的更新權限只給在個別服務 / Job 上，不給整個專案
+gcloud run services add-iam-policy-binding hdm-staging --region=$R --member=serviceAccount:$D --role=roles/run.developer
+gcloud run jobs add-iam-policy-binding hdm-migrate-staging --region=$R --member=serviceAccount:$D --role=roles/run.developer
+
+# 部署帳戶：prod，只有 production 環境的 token 能使用
+DP=hdm-deployer-prod@$P.iam.gserviceaccount.com
+gcloud iam service-accounts create hdm-deployer-prod
+gcloud iam service-accounts add-iam-policy-binding $DP --role=roles/iam.workloadIdentityUser \
+  --member="$POOL/attribute.deploy_env/production"
+gcloud run services add-iam-policy-binding hdm-prod --region=$R --member=serviceAccount:$DP --role=roles/run.developer
+gcloud run jobs add-iam-policy-binding hdm-migrate-prod --region=$R --member=serviceAccount:$DP --role=roles/run.developer
+gcloud iam service-accounts add-iam-policy-binding hdm-run-prod@$P.iam.gserviceaccount.com --member=serviceAccount:$DP --role=roles/iam.serviceAccountUser
+gcloud artifacts repositories add-iam-policy-binding hdm --location=$R --member=serviceAccount:$DP --role=roles/artifactregistry.reader
+for ROLE in roles/run.viewer roles/serviceusage.serviceUsageConsumer; do
+  gcloud projects add-iam-policy-binding $P --member=serviceAccount:$DP --role=$ROLE --condition=None
+done
 ```
 
 ### IAP
