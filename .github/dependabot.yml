@@ -1,0 +1,22 @@
+# 每月檢查相依更新。GitHub Actions 以 commit SHA 釘選，靠 Dependabot 提出更新 PR。
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: [ "*" ]
+
+  - package-ecosystem: nuget
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      nuget:
+        patterns: [ "*" ]
+    ignore:
+      # 主版本跟著 .NET 版本手動升級
+      - dependency-name: "*"
+        update-types: [ "version-update:semver-major" ]

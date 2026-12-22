@@ -32,27 +32,34 @@ env:
 
 jobs:
   build:
-    # workflow_run 不論 CI 成敗都會觸發，只在 CI 成功時部署
-    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    # 只部署 main：手動觸發，或本 repo 的 main 有 push 且 CI 通過。
+    # workflow_run 的 branches 只比對分支名稱，且 PR 的 CI 也會觸發，所以要再確認事件與來源 repo。
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
       tag: ${{ steps.tag.outputs.tag }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           # workflow_run 時建置 CI 驗證過的那個 commit
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
 
       - id: tag
         run: echo "tag=$(git rev-parse --short=7 HEAD)" >> "$GITHUB_OUTPUT"
 
-      - uses: google-github-actions/auth@v3
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           workload_identity_provider: ${{ env.WIF_PROVIDER }}
           service_account: ${{ env.DEPLOYER_SA }}
 
-      - uses: google-github-actions/setup-gcloud@v3
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
 
       - name: Cloud Build 建置 web 與 migrator 映像
         run: >
@@ -71,11 +78,11 @@ jobs:
       name: staging
       url: https://hdm-staging-316563436675.asia-east1.run.app
     steps:
-      - uses: google-github-actions/auth@v3
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           workload_identity_provider: ${{ env.WIF_PROVIDER }}
           service_account: ${{ env.DEPLOYER_SA }}
-      - uses: google-github-actions/setup-gcloud@v3
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
       - name: 套用 Migration
         run: |
           gcloud run jobs update hdm-migrate-staging --project="$PROJECT_ID" --region="$REGION" \
@@ -96,11 +103,11 @@ jobs:
       name: production       # 在 GitHub 設定 Required reviewers，按核准後才會執行
       url: https://hdm-prod-316563436675.asia-east1.run.app
     steps:
-      - uses: google-github-actions/auth@v3
+      - uses: google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77 # v3.1.0
         with:
           workload_identity_provider: ${{ env.WIF_PROVIDER }}
           service_account: ${{ env.DEPLOYER_SA }}
-      - uses: google-github-actions/setup-gcloud@v3
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3.0.1
       - name: 套用 Migration
         run: |
           gcloud run jobs update hdm-migrate-prod --project="$PROJECT_ID" --region="$REGION" \
