@@ -184,4 +184,4 @@ rm -f /tmp/iap.yaml
 ## 待辦
 
 - 以 Terraform 管理上述資源
-- 經 Tailscale 連回家中 Home Assistant（`deploy/start.sh` 已預留，設定 `TS_AUTHKEY` 才啟用）
+- 經 Tailscale 連回家中 Home Assistant（映像目前不含 Tailscale；實作時再加入並釘選版本）

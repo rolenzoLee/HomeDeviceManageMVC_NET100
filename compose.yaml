@@ -10,7 +10,8 @@ services:
       POSTGRES_PASSWORD: homedevice_dev
     ports:
       # 主機用 5433，避免和本機已安裝的 PostgreSQL（預設 5432）衝突
-      - "5433:5432"
+      # 只綁定本機：帳密是公開的開發用預設值，不能讓同網段的其他裝置連進來
+      - "127.0.0.1:5433:5432"
     volumes:
       - homedevice-pgdata:/var/lib/postgresql/data
     healthcheck:

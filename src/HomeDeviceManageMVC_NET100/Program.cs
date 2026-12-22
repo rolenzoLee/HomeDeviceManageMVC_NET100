@@ -4,6 +4,7 @@ using HomeDevice.Core.Services;
 using HomeDevice.Infrastructure;
 using HomeDevice.Infrastructure.Data;
 using HomeDevice.Infrastructure.Health;
+using HomeDeviceManageMVC_NET100.Security;
 using Microsoft.AspNetCore.Diagnostics.HealthChecks;
 using Microsoft.EntityFrameworkCore;
 
@@ -20,7 +21,18 @@ builder.Services.AddScoped<IDeviceService, DeviceService>();
 // 功能開關
 builder.Services.Configure<FeatureOptions>(builder.Configuration.GetSection(FeatureOptions.SectionName));
 
+// 反向代理的 HTTPS 資訊與 cookie 的 Secure 屬性
+builder.Services.AddWebSecurity();
+
 var app = builder.Build();
+
+// 最先執行，讓後面的中介軟體（HSTS、HTTPS 轉址、cookie）都看到正確的 HTTPS 狀態，錯誤頁也有安全標頭
+if (!app.Environment.IsDevelopment())
+{
+    app.UseForwardedHeaders();
+}
+
+app.UseSecurityHeaders(app.Environment);
 
 if (app.Environment.IsDevelopment())
 {
