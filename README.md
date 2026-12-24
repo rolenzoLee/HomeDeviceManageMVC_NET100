@@ -30,6 +30,7 @@
 - **測試**：xUnit v3、NSubstitute、Shouldly、WebApplicationFactory、Testcontainers（PostgreSQL）、Microsoft.Testing.Platform 覆蓋率
 - **CI/CD**：GitHub Actions（每次 push / PR 自動建置、測試、驗證 Docker 映像；main 通過後自動部署 staging，核准後部署 prod）
 - **部署**：Docker、Google Cloud Run、Cloud SQL for PostgreSQL、Cloud Build、Artifact Registry、Secret Manager、IAP（見 [docs/deploy-gcp.md](docs/deploy-gcp.md)）
+- **費用防護**：預算 → Pub/Sub → Cloud Run（Python），本月實付超過上限自動停止 Cloud SQL（見 [docs/cost-guard.md](docs/cost-guard.md)）
 
 ## 系統架構
 
@@ -58,6 +59,8 @@ compose.yaml                               本機開發用 PostgreSQL
 Dockerfile / cloudbuild.yaml               容器映像（web、migrator）與 Cloud Build 設定
 deploy/                                    容器進入點與部署腳本
 docs/deploy-gcp.md                         GCP 部署架構與步驟
+docs/cost-guard.md                         費用自動煞車的設計與演練
+ops/cost-guard/                            費用自動煞車服務（Python）與單元測試
 src/HomeDeviceManageMVC_NET100/            Web（MVC）
 src/HomeDevice.Core/                       核心：實體、介面、商業邏輯
 src/HomeDevice.Infrastructure/             EF Core、Migrations、Repository、HA 用戶端
@@ -114,6 +117,8 @@ dotnet test
 ```
 
 整合測試以 Testcontainers 自動啟動 PostgreSQL 容器，執行前需先開啟 Docker Desktop。
+
+費用煞車服務的測試：`cd ops/cost-guard && pip install -r requirements-dev.txt && python -m pytest`。
 
 ### 覆蓋率報告
 

@@ -187,7 +187,7 @@ rm -f /tmp/iap.yaml
 | Cloud SQL disk > 80% | 持續 5 分鐘 |
 | Migration job failed | 任一 Migration Job 執行失敗 |
 
-網站在 IAP 後面，外部 Uptime check 只會被導向登入頁，所以改用 Cloud Run 與 Cloud SQL 內建指標。另有專案預算告警（US$5）。
+網站在 IAP 後面，外部 Uptime check 只會被導向登入頁，所以改用 Cloud Run 與 Cloud SQL 內建指標。另有專案預算告警（US$5），以及超過實付上限會自動停掉 Cloud SQL 的費用煞車（見 [cost-guard.md](cost-guard.md)）。
 
 ## 遇過的問題
 
