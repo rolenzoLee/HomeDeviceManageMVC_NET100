@@ -104,6 +104,12 @@ public sealed class FakeDeviceRepository : IDeviceRepository
         return Task.FromResult(inUse);
     }
 
+    public Task<IReadOnlyList<DeviceLog>> GetRecentLogsAsync(int deviceId, int count, CancellationToken cancellationToken = default)
+    {
+        IReadOnlyList<DeviceLog> logs = Logs.Where(l => l.DeviceId == deviceId).Reverse().Take(count).ToList();
+        return Task.FromResult(logs);
+    }
+
     public void Add(Device device) => _pendingDevices.Add(device);
 
     public void AddLog(DeviceLog log) => _pendingLogs.Add(log);

@@ -94,6 +94,14 @@ public sealed class DeviceRepository : IDeviceRepository
             .ToListAsync(cancellationToken);
     }
 
+    public async Task<IReadOnlyList<DeviceLog>> GetRecentLogsAsync(int deviceId, int count, CancellationToken cancellationToken = default) =>
+        await _db.DeviceLogs
+            .AsNoTracking()
+            .Where(l => l.DeviceId == deviceId)
+            .OrderByDescending(l => l.CreatedAt).ThenByDescending(l => l.Id)
+            .Take(count)
+            .ToListAsync(cancellationToken);
+
     public void Add(Device device) => _db.Devices.Add(device);
 
     public void AddLog(DeviceLog log) => _db.DeviceLogs.Add(log);

@@ -21,6 +21,9 @@ public interface IDeviceRepository
     /// <summary>直接接在這台設備下游、且未刪除的設備數</summary>
     Task<int> CountChildrenAsync(int parentDeviceId, CancellationToken cancellationToken = default);
 
+    /// <summary>設備最近的異動紀錄（唯讀），新的在前</summary>
+    Task<IReadOnlyList<DeviceLog>> GetRecentLogsAsync(int deviceId, int count, CancellationToken cancellationToken = default);
+
     void Add(Device device);
 
     void AddLog(DeviceLog log);

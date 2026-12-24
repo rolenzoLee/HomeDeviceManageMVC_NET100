@@ -47,6 +47,9 @@ public sealed partial class DeviceService : IDeviceService
     /// <summary>往上找上游時的最大層數，防止資料異常時無限迴圈</summary>
     private const int MaxTopologyDepth = 32;
 
+    /// <summary>詳細頁顯示的異動紀錄筆數</summary>
+    internal const int RecentLogCount = 10;
+
     internal const string DuplicateNameMessage = "此房間已有同名的設備";
 
     private static readonly JsonSerializerOptions LogJsonOptions = new()
@@ -58,17 +61,20 @@ public sealed partial class DeviceService : IDeviceService
     private readonly IDeviceRepository _devices;
     private readonly IRoomRepository _rooms;
     private readonly IHomeAssistantClient _homeAssistant;
+    private readonly ICurrentUser _currentUser;
     private readonly ILogger<DeviceService> _logger;
 
     public DeviceService(
         IDeviceRepository devices,
         IRoomRepository rooms,
         IHomeAssistantClient homeAssistant,
+        ICurrentUser currentUser,
         ILogger<DeviceService> logger)
     {
         _devices = devices;
         _rooms = rooms;
         _homeAssistant = homeAssistant;
+        _currentUser = currentUser;
         _logger = logger;
     }
 
@@ -122,7 +128,8 @@ public sealed partial class DeviceService : IDeviceService
 
         var states = await LoadHaStatesIfNeededAsync([device], cancellationToken);
         var gateway = await FindGatewayDeviceAsync(device, cancellationToken);
-        return ServiceResult<DeviceDetailsDto>.Success(ToDetails(device, ResolveStatus(device, states), gateway));
+        var logs = await _devices.GetRecentLogsAsync(id, RecentLogCount, cancellationToken);
+        return ServiceResult<DeviceDetailsDto>.Success(ToDetails(device, ResolveStatus(device, states), gateway, logs));
     }
 
     /// <summary>
@@ -187,6 +194,7 @@ public sealed partial class DeviceService : IDeviceService
         _devices.AddLog(new DeviceLog
         {
             Device = device,
+            UserEmail = _currentUser.Email,
             Action = LogAction.Create,
             NewValue = ToJson(Snapshot(device))
         });
@@ -231,6 +239,7 @@ public sealed partial class DeviceService : IDeviceService
         _devices.AddLog(new DeviceLog
         {
             Device = device,
+            UserEmail = _currentUser.Email,
             Action = LogAction.Update,
             OldValue = ToJson(changed.ToDictionary(k => k, k => before[k])),
             NewValue = ToJson(changed.ToDictionary(k => k, k => after[k]))
@@ -273,6 +282,7 @@ public sealed partial class DeviceService : IDeviceService
         _devices.AddLog(new DeviceLog
         {
             Device = device,
+            UserEmail = _currentUser.Email,
             Action = LogAction.Delete,
             OldValue = ToJson(snapshot)
         });
@@ -729,7 +739,8 @@ public sealed partial class DeviceService : IDeviceService
         LastSeenAt = device.LastSeenAt
     };
 
-    private static DeviceDetailsDto ToDetails(Device device, ConnectionStatus status, Device? gateway) => new()
+    private static DeviceDetailsDto ToDetails(
+        Device device, ConnectionStatus status, Device? gateway, IReadOnlyList<DeviceLog> logs) => new()
     {
         Id = device.Id,
         Name = device.Name,
@@ -763,6 +774,7 @@ public sealed partial class DeviceService : IDeviceService
         HaEntities = device.HaEntities
             .OrderBy(e => e.Role).ThenBy(e => e.EntityId, StringComparer.Ordinal)
             .Select(e => new HaEntityDto(e.EntityId, e.Role))
-            .ToList()
+            .ToList(),
+        RecentLogs = logs.Select(l => new DeviceLogDto(l.Action, l.UserEmail, l.CreatedAt)).ToList()
     };
 }
