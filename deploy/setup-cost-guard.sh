@@ -92,4 +92,5 @@ fi
 
 echo "== 7/7 完成"
 echo "服務：$URL（DRY_RUN=$DRY_RUN，門檻 $AMOUNT $CUR / 月）"
+[ "$DRY_RUN" = false ] || echo "注意：目前是 dry-run，只寫 log 不會停機；要真的動作請帶 DRY_RUN=false 重跑"
 echo "演練：見 docs/cost-guard.md 的「演練」一節"

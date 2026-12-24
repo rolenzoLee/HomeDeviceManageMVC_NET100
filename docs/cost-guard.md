@@ -43,6 +43,8 @@ AMOUNT=150 DRY_RUN=false sh deploy/setup-cost-guard.sh   # 演練通過後改成
 
 `AMOUNT` 是每月實付上限，幣別跟帳單帳戶相同。
 
+> 目前線上是 `DRY_RUN=false`（真的會停機）。重跑腳本時要帶 `DRY_RUN=false`，否則會切回 dry-run。
+
 | 環境變數 | 用途 | 預設 |
 | --- | --- | --- |
 | `GCP_PROJECT` | Cloud SQL 所在專案 | （必填） |
@@ -66,6 +68,15 @@ gcloud logging read 'resource.type="cloud_run_revision" AND resource.labels.serv
 # DRY_RUN=false 時確認實例狀態
 gcloud sql instances describe hdm-pg --project=home-device-manage --format='value(settings.activationPolicy,state)'
 ```
+
+## 演練紀錄（2026-12-24）
+
+| 演練 | 結果 |
+| --- | --- |
+| dry-run：假訊息實付 NT$12 | INFO「未達門檻」，沒有呼叫 API |
+| dry-run：假訊息實付 NT$999 | ALERT「已達門檻」，結果 `hdm-pg=dry-run`，實例仍 RUNNABLE |
+| 真停機：假訊息實付 NT$999 | 發佈後約 3 秒服務送出停機（`hdm-pg=stopping`）；約 50 秒實例停止完成 |
+| 恢復 | `--activation-policy=ALWAYS` 約 3 分鐘回到 RUNNABLE；資料庫總共中斷約 4 分鐘，prod `/healthz/ready` 恢復 Healthy |
 
 ## 觸發後恢復
 
