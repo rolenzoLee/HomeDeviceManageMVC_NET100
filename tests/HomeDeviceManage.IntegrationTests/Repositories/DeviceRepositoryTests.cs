@@ -241,6 +241,32 @@ public sealed class DeviceRepositoryTests(PostgresFixture postgres) : IAsyncLife
         log.CreatedAt.ShouldBe(_time.Now.UtcDateTime);
     }
 
+    [Fact]
+    public async Task GetRecentLogsAsync_ReturnsNewestFirstForThatDeviceOnly()
+    {
+        int id;
+        await using (var db = NewContext())
+        {
+            var device = NewDevice("路由器", LivingRoom);
+            var other = NewDevice("交換器", LivingRoom);
+            db.AddRange(device, other);
+            db.DeviceLogs.Add(new DeviceLog { Device = other, Action = LogAction.Create });
+            foreach (var email in new[] { null, "a@example.com", "b@example.com" })
+            {
+                // 同一次儲存的 CreatedAt 相同，由 Id 決定先後
+                db.DeviceLogs.Add(new DeviceLog { Device = device, Action = LogAction.Update, UserEmail = email });
+            }
+
+            await db.SaveChangesAsync(Ct);
+            id = device.Id;
+        }
+
+        await using var context = NewContext();
+        var logs = await new DeviceRepository(context).GetRecentLogsAsync(id, 2, Ct);
+
+        logs.Select(l => l.UserEmail).ShouldBe(["b@example.com", "a@example.com"]);
+    }
+
     // ---------- helpers ----------
 
     private AppDbContext NewContext() => PostgresFixture.CreateDbContext(_connectionString, _time);

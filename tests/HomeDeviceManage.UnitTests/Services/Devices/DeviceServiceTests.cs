@@ -16,17 +16,20 @@ public class DeviceServiceTests
 {
     private const int LivingRoom = FakeRoomRepository.LivingRoomId;
     private const int Bedroom = FakeRoomRepository.BedroomId;
+    private const string Operator = "owner@example.com";
 
     private readonly FakeRoomRepository _rooms = new();
     private readonly FakeDeviceRepository _repository;
     private readonly IHomeAssistantClient _homeAssistant = Substitute.For<IHomeAssistantClient>();
+    private readonly ICurrentUser _currentUser = Substitute.For<ICurrentUser>();
     private readonly DeviceService _sut;
 
     public DeviceServiceTests()
     {
         _repository = new FakeDeviceRepository(_rooms);
         GivenHaStates();
-        _sut = new DeviceService(_repository, _rooms, _homeAssistant, NullLogger<DeviceService>.Instance);
+        _currentUser.Email.Returns(Operator);
+        _sut = new DeviceService(_repository, _rooms, _homeAssistant, _currentUser, NullLogger<DeviceService>.Instance);
     }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -203,7 +206,7 @@ public class DeviceServiceTests
         _repository.SaveCount.ShouldBe(1);
         var log = _repository.Logs.ShouldHaveSingleItem();
         log.Action.ShouldBe(LogAction.Create);
-        log.UserId.ShouldBeNull();
+        log.UserEmail.ShouldBe(Operator);
         log.OldValue.ShouldBeNull();
         ReadJson(log.NewValue)["Name"].ShouldBe("路由器");
     }
@@ -373,6 +376,7 @@ public class DeviceServiceTests
         result.Succeeded.ShouldBeTrue();
         var log = _repository.Logs.Last();
         log.Action.ShouldBe(LogAction.Update);
+        log.UserEmail.ShouldBe(Operator);
         log.DeviceId.ShouldBe(id);
         var oldValues = ReadJson(log.OldValue);
         var newValues = ReadJson(log.NewValue);
@@ -458,6 +462,7 @@ public class DeviceServiceTests
 
         var log = _repository.Logs.Last();
         log.Action.ShouldBe(LogAction.Delete);
+        log.UserEmail.ShouldBe(Operator);
         ReadJson(log.OldValue)["HaEntities"].ShouldBe("switch.bedroom (Switch)");
     }
 
@@ -484,7 +489,7 @@ public class DeviceServiceTests
         // 已軟刪除的設備會被 Repository 的全域篩選擋掉，查詢回傳 null
         var repository = Substitute.For<IDeviceRepository>();
         repository.GetByIdAsync(1, Arg.Any<CancellationToken>()).Returns((Device?)null);
-        var sut = new DeviceService(repository, _rooms, _homeAssistant, NullLogger<DeviceService>.Instance);
+        var sut = new DeviceService(repository, _rooms, _homeAssistant, _currentUser, NullLogger<DeviceService>.Instance);
 
         var result = await sut.DeleteAsync(1, Ct);
 
@@ -507,6 +512,7 @@ public class DeviceServiceTests
         result.Value.RoomName.ShouldBe("客廳");
         result.Value.Status.ShouldBe(ConnectionStatus.Online);
         result.Value.HaEntities.ShouldHaveSingleItem().EntityId.ShouldBe("sensor.living_temp");
+        result.Value.RecentLogs.ShouldHaveSingleItem().UserEmail.ShouldBe(Operator);
     }
 
     [Fact]

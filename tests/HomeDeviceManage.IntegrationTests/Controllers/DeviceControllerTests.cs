@@ -209,7 +209,9 @@ public sealed partial class DeviceControllerTests(PostgresFixture postgres) : IA
         {
             var device = await db.Devices.SingleAsync(Ct);
             device.ConnectionStatus.ShouldBe(ConnectionStatus.Unknown);
-            (await db.DeviceLogs.SingleAsync(Ct)).Action.ShouldBe(LogAction.Create);
+            var log = await db.DeviceLogs.SingleAsync(Ct);
+            log.Action.ShouldBe(LogAction.Create);
+            log.UserEmail.ShouldBe("developer@localhost"); // 開發環境的固定身分
         });
     }
 

@@ -36,6 +36,12 @@ public record DeviceDetailsDto
     public DateTime CreatedAt { get; init; }
     public DateTime UpdatedAt { get; init; }
     public IReadOnlyList<HaEntityDto> HaEntities { get; init; } = [];
+
+    /// <summary>最近的異動紀錄，新的在前</summary>
+    public IReadOnlyList<DeviceLogDto> RecentLogs { get; init; } = [];
 }
 
 public record HaEntityDto(string EntityId, HaEntityRole Role);
+
+/// <param name="UserEmail">操作者；加入登入驗證之前的紀錄為 null</param>
+public record DeviceLogDto(LogAction Action, string? UserEmail, DateTime CreatedAt);
