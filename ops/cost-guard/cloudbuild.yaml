@@ -1,0 +1,8 @@
+# Cloud Build：建置費用煞車服務的映像（由 deploy/setup-cost-guard.sh 呼叫）
+steps:
+- name: gcr.io/cloud-builders/docker
+  args: ['build', '-t', '${_IMG}/cost-guard:${_TAG}', '.']
+images:
+- '${_IMG}/cost-guard:${_TAG}'
+options:
+  logging: CLOUD_LOGGING_ONLY
