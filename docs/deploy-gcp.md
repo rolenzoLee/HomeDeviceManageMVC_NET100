@@ -24,7 +24,7 @@ GitHub repo ──► Cloud Build ──► Artifact Registry (web / migrator �
 | Migration | `dotnet ef migrations bundle` 產生自包含執行檔，用 Cloud Run Job 執行 | 正式環境不在網站啟動時改結構；Job 跑在 GCP 內，連得到 Cloud SQL |
 | 資料庫連線 | Cloud Run 內建 Cloud SQL 連線，`Host=/cloudsql/<實例連線名稱>` | 不開公開 IP 白名單、不用自己跑 Auth Proxy |
 | 機密 | 連線字串放 Secret Manager，以 `ConnectionStrings__Default` 注入 | repo 與映像內都沒有密碼 |
-| 存取控制 | IAP + 自訂 OAuth 用戶端，只授權指定帳號 | 網站尚無登入功能，先擋在 Google 帳號後面 |
+| 存取控制 | IAP + 自訂 OAuth 用戶端，只授權指定帳號；網站再驗證 IAP 的簽章 token | 登入交給 Google 處理；兩層各自把關，任何一層設定錯誤時還有另一層 |
 | 權限 | 建置與執行各用專屬服務帳戶（`hdm-builder`、`hdm-run-staging`），只給需要的角色 | 最小權限 |
 | 成本 | `db-f1-micro`、`--edition=ENTERPRISE`、Cloud Run `min-instances=0` | 試用額度內可負擔；PG16 以上不指定 edition 會預設昂貴的 Enterprise Plus |
 
@@ -164,6 +164,22 @@ gcloud iap settings set /tmp/iap.yaml --resource-type=cloud-run --region=$R --se
 rm -f /tmp/iap.yaml
 ```
 
+### 網站端的登入驗證
+
+IAP 放行請求時，會附上一張由 Google 簽章的 JWT（標頭 `X-Goog-IAP-JWT-Assertion`）。網站用 Google 的公鑰驗證它，通過後才處理請求，並把 token 裡的 Email 記進異動紀錄。
+
+| 檢查 | 值 | 擋下的情況 |
+| --- | --- | --- |
+| 簽章 | ES256，公鑰來自 `https://www.gstatic.com/iap/verify/public_key-jwk` | 自己偽造或竄改內容的 token |
+| `iss` | `https://cloud.google.com/iap` | 不是 IAP 簽發的 token |
+| `aud` | `/projects/<專案編號>/locations/<區域>/services/<服務名稱>` | 發給其他服務的 token（例如拿 staging 的 token 打 prod） |
+| `exp` | 未過期（容許 30 秒誤差） | 舊 token 重複使用 |
+
+- 不使用 `X-Goog-Authenticated-User-Email`：那只是一般文字標頭，沒有簽章可以驗證。
+- 所有頁面預設都要登入，只有 `/healthz/*`（Cloud Run 探測不經過 IAP）和錯誤頁例外。
+- `aud` 放在 `appsettings.Staging.json` / `appsettings.Production.json` 的 `Iap:Audience`，不是機密。**服務改名、換區域或換專案時要一起改**，否則所有頁面都會回 401。沒有設定時網站不會啟動，Cloud Run 會繼續使用上一個版本。
+- 本機開發（`Development`）沒有 IAP，固定以 `developer@localhost` 的身分登入。
+
 ## 健康檢查與監控
 
 ### 健康檢查端點
@@ -198,6 +214,7 @@ rm -f /tmp/iap.yaml
 | IAP 已授權仍顯示 "You don't have access" | Gmail 帳號在組織外，改用自訂 OAuth 用戶端（見上） |
 | CD 更新 Cloud Run Job 時 `artifactregistry.repositories.downloadArtifacts` denied | 部署者需要映像倉庫的讀取權限，在 `hdm` 倉庫上給 `hdm-deployer` `artifactregistry.reader` |
 | CD 的 `gcloud builds submit` 回 "forbidden from accessing the bucket [<專案>_cloudbuild]" | 預設 bucket 會檢查擁有權，需要專案層級 `storage.buckets.list`；改用專用 bucket 並以 `--gcs-source-staging-dir` 指定，權限只給在該 bucket 上 |
+| 經 IAP 登入後網站仍回 401 | 網站不接受 token。看 Cloud Run 日誌的「IAP token 驗證失敗」：`Audience validation failed` 代表 `Iap:Audience` 與服務不符；`No security keys` 代表抓不到 Google 公鑰 |
 | 容器啟動出現 `/bin/sh^M` | Windows checkout 把 `.sh` 轉成 CRLF；`.gitattributes` 設 `*.sh text eol=lf` |
 
 ## 待辦

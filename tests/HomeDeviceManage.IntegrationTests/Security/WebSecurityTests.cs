@@ -1,6 +1,6 @@
 using System.Net;
 using HomeDeviceManage.IntegrationTests.Infrastructure;
-using Microsoft.AspNetCore.Hosting;
+using HomeDeviceManageMVC_NET100.Security;
 using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace HomeDeviceManage.IntegrationTests.Security;
@@ -9,6 +9,7 @@ namespace HomeDeviceManage.IntegrationTests.Security;
 [Collection(PostgresCollection.Name)]
 public sealed class WebSecurityTests(PostgresFixture postgres) : IAsyncLifetime
 {
+    private readonly TestIap _iap = new();
     private DeviceAppFactory _factory = null!;
     private WebApplicationFactory<Program> _production = null!;
     private HttpClient _client = null!;
@@ -19,17 +20,14 @@ public sealed class WebSecurityTests(PostgresFixture postgres) : IAsyncLifetime
     {
         var connectionString = await postgres.CreateMigratedDatabaseAsync(Ct);
         _factory = new DeviceAppFactory(connectionString);
-        _production = _factory.WithWebHostBuilder(builder =>
-        {
-            builder.UseEnvironment("Production");
-            builder.UseSetting("ConnectionStrings:Default", connectionString);
-        });
+        _production = _iap.CreateHost(_factory, "Production", connectionString);
         // 不用 localhost：HSTS 預設排除 localhost
         _client = _production.CreateClient(new WebApplicationFactoryClientOptions
         {
             BaseAddress = new Uri("http://hdm.example"),
             AllowAutoRedirect = false
         });
+        _client.DefaultRequestHeaders.Add(IapAuthenticationExtensions.AssertionHeader, _iap.CreateToken());
     }
 
     public async ValueTask DisposeAsync()

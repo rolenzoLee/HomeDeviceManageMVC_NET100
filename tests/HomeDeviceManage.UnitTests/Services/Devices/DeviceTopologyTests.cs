@@ -22,7 +22,7 @@ public class DeviceTopologyTests
         _repository = new FakeDeviceRepository(rooms);
         var homeAssistant = Substitute.For<IHomeAssistantClient>();
         homeAssistant.GetStatesAsync(Arg.Any<CancellationToken>()).Returns(Array.Empty<HaEntityState>());
-        _sut = new DeviceService(_repository, rooms, homeAssistant, NullLogger<DeviceService>.Instance);
+        _sut = new DeviceService(_repository, rooms, homeAssistant, Substitute.For<ICurrentUser>(), NullLogger<DeviceService>.Instance);
     }
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;

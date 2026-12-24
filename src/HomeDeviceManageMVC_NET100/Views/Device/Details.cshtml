@@ -11,6 +11,32 @@
     建立於 @Model.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")，最後更新 @Model.UpdatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")
 </p>
 
+@if (Model.RecentLogs.Count > 0)
+{
+    <h2 class="h5 mt-4">最近的異動紀錄</h2>
+    <div class="table-responsive">
+        <table class="table table-sm" id="device-logs">
+            <thead>
+                <tr>
+                    <th scope="col">時間</th>
+                    <th scope="col">動作</th>
+                    <th scope="col">操作者</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var log in Model.RecentLogs)
+                {
+                    <tr>
+                        <td>@log.CreatedAt.ToLocalTime().ToString("yyyy-MM-dd HH:mm")</td>
+                        <td>@log.Action.GetDisplayName()</td>
+                        <td>@(log.UserEmail ?? "（未記錄）")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+}
+
 <div>
     <a asp-action="Edit" asp-route-id="@Model.Id" class="btn btn-primary">編輯</a>
     <a asp-action="Delete" asp-route-id="@Model.Id" class="btn btn-outline-danger">刪除</a>
